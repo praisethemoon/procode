@@ -190,7 +190,8 @@ body {
     background: var(--bk-color-primary);
     color: var(--bk-color-primary-foreground);
 }
-.cb-status-review {
+.cb-status-review,
+.cb-status-changes_requested {
     background: color-mix(in srgb, var(--bk-color-warning) 25%, transparent);
     border-color: var(--bk-color-warning);
     color: var(--bk-color-foreground);
@@ -547,7 +548,8 @@ body {
 .sb-blocked {
     color: var(--bk-color-danger);
 }
-.sb-review {
+.sb-review,
+.sb-changes_requested {
     color: var(--bk-color-warning);
 }
 .sb-done {

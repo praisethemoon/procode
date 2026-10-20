@@ -225,7 +225,7 @@ test("mcp: the tools create, move, comment, search and get by id", async () => {
     assert.deepEqual(names, [
         "board_review_comment",
         "board_review_resolve",
-        "board_review_decide",
+        "board_review_decide", "board_review_submit",
         "board_review_list",
         "board_review_get",
         "board_review_scope",

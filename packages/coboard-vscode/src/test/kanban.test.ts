@@ -9,10 +9,10 @@ const t = (id: string, status: string, priority = "medium"): Summary =>
     ({ id, kind: "ticket", title: id, status, priority, updated: "" }) as Summary;
 
 test("one column per status, in the order work moves, every ticket in exactly one", () => {
-    const tickets = [t("T-1", "done"), t("T-2", "todo"), t("T-3", "doing"), t("T-4", "todo"), t("T-5", "blocked")];
+    const tickets = [t("T-1", "done"), t("T-2", "todo"), t("T-3", "doing"), t("T-4", "todo"), t("T-5", "blocked"), t("T-6", "changes_requested")];
     const cols = columns(tickets);
-    assert.deepEqual(cols.map((c) => c.status), ["todo", "doing", "blocked", "review", "done"]);
-    assert.deepEqual(cols.map((c) => c.tickets.map((x) => x.id)), [["T-2", "T-4"], ["T-3"], ["T-5"], [], ["T-1"]]);
+    assert.deepEqual(cols.map((c) => c.status), ["todo", "doing", "blocked", "review", "changes_requested", "done"]);
+    assert.deepEqual(cols.map((c) => c.tickets.map((x) => x.id)), [["T-2", "T-4"], ["T-3"], ["T-5"], [], ["T-6"], ["T-1"]]);
     assert.equal(cols.reduce((n, c) => n + c.tickets.length, 0), tickets.length);
 });
 

@@ -152,7 +152,7 @@ export function StatusBadge(props: { status: string }): JSX.Element {
     return (
         <span className={`cb-status cb-status-${props.status}`}>
             {props.status === "done" ? <i className="codicon codicon-check" aria-hidden="true" /> : null}
-            {props.status}
+            {props.status.replaceAll("_", " ")}
         </span>
     );
 }

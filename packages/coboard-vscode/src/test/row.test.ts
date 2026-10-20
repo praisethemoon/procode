@@ -24,8 +24,8 @@ test("a ticket row is its status icon, its id and its title; the status is only 
 test("each ticket status has its own icon", () => {
     const icon = (status: string) => rowParts(s({ id: "T-1", kind: "ticket", title: "x", status })).icon;
     assert.deepEqual(
-        ["todo", "doing", "blocked", "review", "done", "odd"].map(icon),
-        ["circle-large-outline", "play-circle", "error", "eye", "pass-filled", "circle-large-outline"],
+        ["todo", "doing", "blocked", "review", "changes_requested", "done", "odd"].map(icon),
+        ["circle-large-outline", "play-circle", "error", "eye", "comment-discussion", "pass-filled", "circle-large-outline"],
     );
 });
 

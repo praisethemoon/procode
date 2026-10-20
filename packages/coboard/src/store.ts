@@ -273,6 +273,13 @@ export class Board {
                 continue; // a torn final line from a crash; never acknowledged
             }
             applyReviewEvent(st.reviews, rec);
+            if (rec.op === "review_submit") {
+                const decision = rec.decision as ReviewDecision;
+                const ticket = st.items.get(decision.ticket);
+                if (ticket?.kind === "ticket" && (decision.ticketStatus === "done" || decision.ticketStatus === "changes_requested")) {
+                    st.items.set(ticket.id, { ...ticket, status: decision.ticketStatus, updated: decision.at });
+                }
+            }
             if (rec["op"] === "put") {
                 const item = rec["item"] as Item;
                 const kind = kindOf(item?.id ?? "");
@@ -452,6 +459,34 @@ export class Board {
             const last = st.reviews.decisions.filter((d) => d.ticket === ticket && d.author === author &&
                 reviewKey(d.target) === reviewKey(anchor) && d.target.path === anchor.path).pop();
             return { records: last?.decision === decision ? [] : [{ op: "review_decision", decision: value }], result: value };
+        });
+    }
+
+    /** A single log line keeps the decision, optional feedback and status
+     * together even if the last append is interrupted. History is references only. */
+    reviewSubmit(ticket: string, target: ReviewTarget, decision: "approved" | "changes_requested", author: string, body?: string): ReviewDecision {
+        const anchor = reviewTarget(target);
+        if (anchor.kind !== "range" || anchor.path) throw new BoardError("invalid", "submit the whole review range");
+        if (decision !== "approved" && decision !== "changes_requested") throw new BoardError("invalid", "unknown review outcome");
+        const by = reviewText(author, "author", 200);
+        const feedback = body === undefined ? undefined : reviewText(body, "feedback");
+        return this.write((st) => {
+            const item = need(st, ticket, "ticket", "review a ticket");
+            if (archivedOf(st, item)) throw new BoardError("invalid", "unarchive the ticket before submitting a review");
+            const open = [...st.reviews.threads.values()].some((t) => t.ticket === ticket && !t.resolved);
+            if (decision === "approved" && open) throw new BoardError("invalid", "resolve open review threads before approving");
+            if (decision === "changes_requested" && !feedback && !open) throw new BoardError("invalid", "describe the requested changes or leave an open review thread");
+            const ticketStatus = decision === "approved" ? "done" : "changes_requested";
+            const last = st.reviews.decisions.filter((d) => d.ticket === ticket && d.author === by).pop();
+            if (!feedback && item.status === ticketStatus && last?.decision === decision && last.ticketStatus === ticketStatus &&
+                reviewKey(last.target) === reviewKey(anchor)) return { records: [], result: last };
+            const at = now();
+            const value: ReviewDecision = { ticket, target: anchor, decision, author: by, at, ticketStatus };
+            const thread: ReviewThread | undefined = feedback ? {
+                id: `RT-${st.reviews.next}`, ticket, target: anchor, comments: [{ author: by, body: feedback, at }],
+                resolved: decision === "approved", updated: at,
+            } : undefined;
+            return { records: [{ op: "review_submit", decision: value, ...(thread ? { thread } : {}) }], result: value };
         });
     }
 

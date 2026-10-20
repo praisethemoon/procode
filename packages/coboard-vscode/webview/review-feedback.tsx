@@ -100,21 +100,50 @@ export function Thread(props: { thread: ReviewThread; current: boolean }): JSX.E
     </section>;
 }
 
-export function DecisionBar(props: { target: ReviewTarget; decisions: readonly ReviewDecision[]; openThreads: number }): JSX.Element {
+export function DecisionBar(props: { target: ReviewTarget; ticketStatus?: string; decisions: readonly ReviewDecision[]; openThreads: number }): JSX.Element {
     const state = decisionFor(props.target, props.decisions);
+    const [requestTarget, setRequestTarget] = useState<ReviewTarget | null>(null);
+    const [body, setBody] = useState(""), [busy, setBusy] = useState(false), [error, setError] = useState("");
+    const closed = props.ticketStatus === "done" && state?.current && state.decision.decision === "approved";
+    async function submit(decision: "approved" | "changes_requested") {
+        if (busy) return;
+        setBusy(true); setError("");
+        try {
+            await submitReview({ kind: "submit", target: decision === "changes_requested" ? requestTarget! : props.target,
+                decision, ...(decision === "changes_requested" && body.trim() ? { body: body.trim() } : {}) });
+            setRequestTarget(null); setBody("");
+        } catch (e) { setError((e as Error).message); }
+        finally { setBusy(false); }
+    }
     return <section className="cb-review-decision" aria-label="Review decision">
-        <p role="status">{state?.current && state.decision.decision === "approved" && props.openThreads > 0 ? "Approval needs attention: this ticket has open concerns." :
+        <p role="status">{props.ticketStatus && <>Ticket: <strong>{props.ticketStatus.replaceAll("_", " ")}</strong>. </>}
+            {state?.current && state.decision.decision === "approved" && props.openThreads > 0 ? "Approval needs attention: this ticket has open concerns." :
             state?.current ? `This range: ${state.decision.decision.replaceAll("_", " ")} by ${state.decision.author}.` :
             state ? "Review again: the previous decision covers different recorded changes." : "This recorded range has no review decision yet."}</p>
         <div className="cb-review-toolbar">
-            <ActionButton action={{ kind: "decide", target: props.target, decision: "reviewed" }}>Mark reviewed</ActionButton>
-            <ActionButton action={{ kind: "decide", target: props.target, decision: "changes_requested" }}>Request changes</ActionButton>
-            <ActionButton action={{ kind: "decide", target: props.target, decision: "approved" }} disabled={props.openThreads > 0}>Approve this range</ActionButton>
+            <ActionButton action={{ kind: "decide", target: props.target, decision: "reviewed" }} disabled={busy}>Mark reviewed</ActionButton>
+            <Button variant="secondary" size="sm" disabled={busy || !!requestTarget} onClick={() => {
+                setRequestTarget(props.target); setError("");
+            }}>Request changes</Button>
+            <Button size="sm" disabled={busy || !!requestTarget || props.openThreads > 0 || closed} onClick={() => void submit("approved")}>
+                {busy && !requestTarget ? "Saving…" : closed ? "Approved & closed" : "Approve & close"}
+            </Button>
             <Button variant="secondary" size="sm" onClick={() => send({ type: "reviewHandoff" })}>Copy agent handoff</Button>
         </div>
-        <p className="cb-muted">{props.openThreads ? `${props.openThreads} open thread(s) must be resolved before approval. ` : ""}Decisions apply to this session range. Ticket status and Git merges are separate actions.</p>
+        {requestTarget && <form className="cb-review-compose" onSubmit={(e) => { e.preventDefault(); void submit("changes_requested"); }}>
+            <TextArea fullWidth rows={3} maxLength={20000} disabled={busy} value={body} autoFocus
+                aria-label="Requested changes" placeholder={props.openThreads ? "Optional summary of the open review comments…" : "What needs to change?"}
+                onChange={(e) => setBody(e.target.value)} />
+            <div className="cb-review-toolbar">
+                <Button type="submit" size="sm" disabled={busy || (!body.trim() && !props.openThreads)}>{busy ? "Saving…" : "Submit change request"}</Button>
+                <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => setRequestTarget(null)}>Cancel</Button>
+            </div>
+        </form>}
+        {error && <p role="alert" className="cb-review-error">{error}</p>}
+        <p className="cb-muted">{props.openThreads ? `${props.openThreads} open thread(s) must be resolved before approval. ` : ""}
+            Approve &amp; close marks the ticket done for this session range. Request changes returns it for revision. Neither action merges code or starts an agent.</p>
         {!!props.decisions.length && <details><summary>Previous decisions ({props.decisions.length})</summary>
-            {props.decisions.map((d, i) => <p key={i}>{d.author}: {d.decision.replaceAll("_", " ")} · {targetLabel(d.target)} · {new Date(d.at).toLocaleString()}</p>)}
+            {props.decisions.map((d, i) => <p key={i}>{d.author}: {d.decision.replaceAll("_", " ")}{d.ticketStatus ? ` · ticket → ${d.ticketStatus.replaceAll("_", " ")}` : ""} · {targetLabel(d.target)} · {new Date(d.at).toLocaleString()}</p>)}
         </details>}
     </section>;
 }

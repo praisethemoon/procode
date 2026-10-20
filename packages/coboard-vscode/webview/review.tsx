@@ -210,7 +210,7 @@ export function Review(props: Omit<Extract<ToView, { type: "review" }>, "type">)
                 <Button variant="ghost" size="sm" onClick={() => send({ type: "reviewRefresh" })}><Icon name="refresh" /> Refresh</Button>
                 <span className="cb-review-thread-count cb-muted"><Icon name="comment-discussion" /> {props.threads.filter((t) => !t.resolved).length} open threads on {props.ticket ?? "this review"}</span>
             </div>
-            {props.ticket && props.target && <DecisionBar target={props.target} decisions={props.decisions} openThreads={props.threads.filter((t) => !t.resolved).length} />}
+            {props.ticket && props.target && <DecisionBar target={props.target} ticketStatus={props.ticketStatus} decisions={props.decisions} openThreads={props.threads.filter((t) => !t.resolved).length} />}
             <div className="cb-review-layout">
                 <nav className="cb-review-nav" aria-label={mode === "files" ? "Changed files" : "Recorded intents"}>
                     <header className="cb-review-nav-heading">

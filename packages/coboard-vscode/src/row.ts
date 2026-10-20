@@ -10,6 +10,7 @@ const STATUS_ICON: Record<string, string> = {
     doing: "play-circle",
     blocked: "error",
     review: "eye",
+    changes_requested: "comment-discussion",
     done: "pass-filled",
     open: "circle-large-outline",
 };
@@ -38,7 +39,7 @@ export function rowParts(s: Summary): RowParts {
         id: s.id,
         title: s.title,
         archived: s.archived === true,
-        tooltip: `${s.id} — ${s.title}\n${s.kind}, ${s.status}${s.archived ? ", archived" : ""}`,
+        tooltip: `${s.id} — ${s.title}\n${s.kind}, ${s.status.replaceAll("_", " ")}${s.archived ? ", archived" : ""}`,
     };
 }
 

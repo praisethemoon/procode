@@ -15,7 +15,7 @@ export const PREFIX: Readonly<Record<Kind, string>> = { epic: "E", milestone: "M
 
 export const EPIC_STATUSES = ["open", "done"] as const;
 export const MILESTONE_STATUSES = ["open", "done"] as const;
-export const TICKET_STATUSES = ["todo", "doing", "blocked", "review", "done"] as const;
+export const TICKET_STATUSES = ["todo", "doing", "blocked", "review", "changes_requested", "done"] as const;
 export const SIZES = ["xs", "s", "m", "l", "xl"] as const;
 export const PRIORITIES = ["low", "medium", "high", "urgent"] as const;
 

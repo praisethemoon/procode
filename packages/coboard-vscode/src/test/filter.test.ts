@@ -26,6 +26,16 @@ const board: Summary[] = [
 
 const ids = (set: Set<string>) => [...set].sort();
 
+test("requested changes can be filtered and remain open work", () => {
+    const ticket = s("T-99", "Follow up", { status: "changes_requested", epic: "E-1" });
+    const all = [...board, ticket];
+    const filter = toggle({ ...EMPTY, openOnly: true }, "status", "changes_requested");
+    assert.ok(options(all).status.includes("changes_requested"));
+    assert.equal(counts(all, filter).status.get("changes_requested"), 1);
+    assert.equal(matches(ticket, filter), true);
+    assert.deepEqual(ids(visible(all, filter).matched), ["T-99"]);
+});
+
 test("no filter shows everything and marks nothing", () => {
     assert.equal(isActive(EMPTY), false);
     const v = visible(board, EMPTY);

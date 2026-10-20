@@ -21,7 +21,8 @@ export type ReviewAction =
     | { readonly kind: "comment"; readonly target: ReviewTarget; readonly body: string }
     | { readonly kind: "reply"; readonly thread: string; readonly body: string }
     | { readonly kind: "resolve"; readonly thread: string; readonly resolved: boolean }
-    | { readonly kind: "decide"; readonly target: ReviewTarget; readonly decision: ReviewDecision["decision"] };
+    | { readonly kind: "decide"; readonly target: ReviewTarget; readonly decision: ReviewDecision["decision"] }
+    | { readonly kind: "submit"; readonly target: ReviewTarget; readonly decision: "approved" | "changes_requested"; readonly body?: string };
 
 export type ToView =
     | { readonly type: "data"; readonly view: View | null; readonly id: string; readonly choices: Choices; readonly mode: ViewMode }
@@ -34,6 +35,7 @@ export type ToView =
           readonly type: "review";
           readonly session: string;
           readonly ticket: string | null;
+          readonly ticketStatus?: string;
           readonly review: LapReview | null;
           readonly target: ReviewTarget | null;
           readonly threads: readonly ReviewThread[];

@@ -14,7 +14,7 @@ import type { Choices, Fields, Sessions } from "../src/protocol";
 import { CommitLine, CommitText, Description, IdLink, InlineText, Markdown, Pick, Progress, QuickAdd, SessionSummary, StatusBadge } from "./parts";
 import { open, opener, send } from "./rpc";
 
-const opts = (xs: readonly string[]) => xs.map((x) => ({ value: x, label: x }));
+const opts = (xs: readonly string[]) => xs.map((x) => ({ value: x, label: x.replaceAll("_", " ") }));
 
 function update(id: string, fields: Fields): void {
     send({ type: "update", id, fields });

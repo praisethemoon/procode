@@ -2,6 +2,7 @@ import { Board, BoardError } from "./store";
 import { sessionReview, ticketSessions } from "./lap";
 import { resolveReviewTarget, reviewRange } from "./review-lap";
 import { reviewTarget, type ReviewDecision } from "./review";
+import { submitSessionReview, type ReviewSubmission } from "./review-submit";
 
 type Json = Record<string, unknown>;
 interface Context { readonly cwd: string; readonly author: string }
@@ -50,6 +51,13 @@ export function reviewTools(board: (ctx: Context) => Board) {
                 if (!original.ok) throw new BoardError("invalid", original.error);
                 return b.reviewDecide(String(args.ticket), target, args.decision as ReviewDecision["decision"], ctx.author);
             },
+        },
+        {
+            name: "board_review_submit",
+            description: "Explicitly approve and close a ticket, or request changes and set changes_requested, on its current session range. Requires a linked session and current full-range target. Approval requires resolved threads; requesting changes needs body feedback or an open thread. Saves decision, feedback and status together. No merge or agent launch. Use only when asked to submit this outcome; board_review_decide remains decision-only.",
+            inputSchema: schema({ ticket: str, session: str, branch: str, target: targetSchema,
+                decision: { type: "string", enum: ["approved", "changes_requested"] }, body: str }, ["ticket", "session", "target", "decision"]),
+            call: (args: Json, ctx: Context) => submitSessionReview(board(ctx), args as unknown as ReviewSubmission, ctx.author),
         },
         {
             name: "board_review_list",

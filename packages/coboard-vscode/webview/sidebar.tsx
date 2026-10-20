@@ -145,7 +145,7 @@ function FilterBar(props: {
                                                 onClick={() => onChange(toggle(filter, field, value))}
                                             >
                                                 {on ? <Codicon name="check" /> : null}
-                                                {value}
+                                                {field === "status" ? value.replaceAll("_", " ") : value}
                                                 <span className="sb-chip-n">{n}</span>
                                             </button>
                                         );

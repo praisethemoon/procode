@@ -28,6 +28,7 @@ export interface ReviewDecision {
     readonly author: string;
     readonly at: string;
     readonly decision: "reviewed" | "approved" | "changes_requested";
+    readonly ticketStatus?: "done" | "changes_requested";
 }
 
 export interface ReviewState {
@@ -95,7 +96,8 @@ export function applyReviewEvent(state: ReviewState, rec: Record<string, unknown
         state.threads.set(thread.id, rec.op === "review_reply"
             ? { ...thread, comments: [...thread.comments, rec.comment as Comment], updated: String(rec.at) }
             : { ...thread, resolved: rec.resolved === true, updated: String(rec.at) });
-    } else if (rec.op === "review_decision") {
+    } else if (rec.op === "review_decision" || rec.op === "review_submit") {
         state.decisions.push(rec.decision as ReviewDecision);
+        if (rec.op === "review_submit" && rec.thread) applyReviewEvent(state, { op: "review_thread", thread: rec.thread });
     }
 }

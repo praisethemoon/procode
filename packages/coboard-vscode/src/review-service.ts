@@ -1,4 +1,4 @@
-import { Board, BoardError, resolveReviewTarget, reviewRange, sessionReview } from "coboard";
+import { Board, BoardError, resolveReviewTarget, reviewRange, sessionReview, submitSessionReview } from "coboard";
 import { reviewKey, reviewTarget, type ReviewTarget } from "coboard/review";
 import type { ReviewAction } from "./protocol";
 
@@ -15,6 +15,7 @@ export async function readReview(board: Board, of: ReviewContext) {
         target: r.value ? reviewRange(r.value, of.branch) : null,
         threads: of.ticket ? board.reviewThreads(of.ticket) : [],
         decisions: of.ticket ? board.reviewDecisions(of.ticket) : [],
+        ticketStatus: of.ticket ? board.get(of.ticket).status : undefined,
     };
 }
 
@@ -28,6 +29,10 @@ export function threadForReview(board: Board, of: ReviewContext, id: string) {
  * the host: a stale tab cannot accidentally approve freshly arrived edits. */
 export async function actOnReview(board: Board, of: ReviewContext, action: ReviewAction, author: string): Promise<void> {
     if (!of.ticket) throw new BoardError("invalid", "open this review from a ticket to leave feedback");
+    if (action.kind === "submit") {
+        await submitSessionReview(board, { ...action, ticket: of.ticket, session: of.session, branch: of.branch }, author);
+        return;
+    }
     if (action.kind === "reply" || action.kind === "resolve") {
         threadForReview(board, of, action.thread);
         if (action.kind === "reply") board.reviewReply(action.thread, action.body, author);
