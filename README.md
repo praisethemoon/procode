@@ -81,6 +81,48 @@ lock, so agents in several folders share it safely.
 The [tickets skill](.claude/skills/tickets/SKILL.md) is the loop used in
 this repository (board, lap and git together); adapt it for yours.
 
+### Reviewing recorded changes
+
+Open **Review** on a ticket's Lap session. Navigate by file or recorded
+intent; each file's complete net diff stays beside all contributing
+behaviors. The expandable timeline retains the edit-by-edit history.
+This view reviews one session, including branch and adopted sessions.
+
+Use **Comment on file**, **Comment on edit**, or a diff line number to
+start a thread. Shift-click a second line on the same before/after side
+to select a range. Replies and resolve/reopen actions are durable. Review
+tabs refresh when the board or Lap changes, and visible tabs also check
+external shared boards every five seconds. **Refresh** checks immediately.
+
+**Copy agent handoff** copies an instruction to paste into your agent:
+“Address the review on T-…”. Nothing starts or interrupts an agent.
+The agent uses these MCP tools:
+
+| Tool | Purpose |
+| --- | --- |
+| `board_review_list` | Read a ticket's threads and decisions; optionally only open threads. |
+| `board_review_get` | Read a thread; `include_diff: true` reconstructs its original Lap target. |
+| `board_review_scope` | Read a ticket/session and its exact range without writing anything. |
+| `board_review_comment` | Create a thread with `ticket`, `target`, `body`, or reply with `thread`, `body`. |
+| `board_review_resolve` | Explicitly resolve or reopen a thread. |
+| `board_review_decide` | Record reviewed, approved, or changes-requested state on exact history. |
+
+An agent reads the concern, records its fix in Lap, and replies. A reply
+or edit never resolves a thread automatically. The person re-reviews,
+resolves the concern, and makes an explicit decision. File review state
+survives unrelated file edits; affected files need review again.
+Session approval covers only its exact range, requires no open ticket
+threads, and neither closes the ticket nor performs a Git merge.
+
+Discussion and decisions append small events to the existing
+`.coboard/log.jsonl`. No copied code, diffs, snapshots or review directory
+are stored. Targets contain full Lap hashes: `kind: "edit"` uses equal
+`from`/`to`; `kind: "range"` includes both boundary edits. Optional
+`path`, `side: "before" | "after"` and inclusive one-based `start`/`end`
+refer to that historical file, never its current contents. A branch is
+only a lookup hint. Old comments remain on their original targets; missing
+history is shown explicitly while the discussion remains readable.
+
 ## <img src="packages/index-vscode/media/knowledge.svg" alt="" width="22" height="22"> KB (Knowledge Base)
 
 kb is a local knowledge base of documentation, source and papers, that

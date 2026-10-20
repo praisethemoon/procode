@@ -66,6 +66,19 @@ tickets, and see what the agent is doing. Agents work it through the
 `coboard` MCP server; you work it here. When lap is installed, a ticket also
 shows the lap sessions made under it.
 
+Open a session's **Review** to see net diffs beside recorded intents and
+behaviors. Comment on files, edits or historical lines, read agent replies,
+and explicitly resolve or reopen concerns. **Copy agent handoff** gives you
+an instruction to paste into your agent; it reads and replies through the
+`board_review_*` tools. Nothing launches an agent automatically.
+
+Threads store only exact Lap references and discussion in the existing
+board log. **Open original change** reconstructs the historical target;
+unavailable history is reported without hiding comments. New affected
+edits require review again. Approval covers the exact session range,
+requires resolved concerns, and does not close the ticket or merge Git.
+See the [review workflow and tool reference](https://github.com/praisethemoon/procode#reviewing-recorded-changes).
+
 ![The Board](https://raw.githubusercontent.com/praisethemoon/procode/master/assets/coboard.webp)
 
 ## lap & Lap History

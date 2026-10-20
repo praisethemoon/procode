@@ -8,36 +8,31 @@
 import { Button, Icon } from "baukasten-ui/core";
 import { useState } from "react";
 
-import type { LapReview, LapReviewStep } from "coboard/lap";
+import type { LapReviewStep } from "coboard/lap";
+import { reviewKey, type ReviewDecision, type ReviewTarget, type ReviewThread } from "coboard/review";
+import type { ToView } from "../src/protocol";
 import { splitPath } from "../src/commits";
-import { filesForIntent, reviewFiles, reviewIntents, type ReviewFile } from "../src/review";
+import { decisionFor, fileTarget, filesForIntent, reviewFiles, reviewIntents, type ReviewFile } from "../src/review";
 import { TimelineItem, gapLabel, linesOf, timeline } from "../src/timeline";
 import { CommitLine, CommitText, IdLink, SessionSummary } from "./parts";
 import { send } from "./rpc";
+import { Diff } from "./review-diff";
+import { ActionButton, Composer, DecisionBar, Thread } from "./review-feedback";
 
 function when(iso: string): string {
     return iso.replace("T", " ").replace(/:\d\dZ$/, "").replace(/Z$/, "");
 }
 
-/* A unified diff, coloured by line. The text is lap's; nothing is re-diffed. */
-function Diff(props: { text: string }): JSX.Element {
-    return (
-        <pre className="cb-diff">
-            {props.text.split("\n").map((line, i) => {
-                const t = line.trimStart();
-                const cls = t.startsWith("@@") ? "cb-diff-hunk" : t.startsWith("+") ? "cb-diff-add" : t.startsWith("-") ? "cb-diff-del" : "";
-                return (
-                    <div key={i} className={cls}>
-                        {line || " "}
-                    </div>
-                );
-            })}
-        </pre>
-    );
-}
-
-function FileRow(props: { f: ReviewFile; purpose: string }): JSX.Element {
+function FileRow(props: { f: ReviewFile; purpose: string; scope: ReviewTarget | null; threads: readonly ReviewThread[]; decisions: readonly ReviewDecision[] }): JSX.Element {
     const f = props.f;
+    const scope = props.scope && fileTarget(f, props.scope);
+    const [comment, setComment] = useState<ReviewTarget | null>(null);
+    const state = scope && decisionFor(scope, props.decisions);
+    const selectLine = (side: "before" | "after", line: number, extend: boolean) => {
+        if (!scope) return;
+        const start = extend && comment?.side === side && reviewKey(comment) === reviewKey(scope) ? comment.start ?? line : line;
+        setComment({ ...scope, side, start: Math.min(start, line), end: Math.max(start, line) });
+    };
     return (
         <section className="cb-review-file">
             <header className="cb-review-filehead">
@@ -46,11 +41,19 @@ function FileRow(props: { f: ReviewFile; purpose: string }): JSX.Element {
                 <span className="cb-review-stat">
                     +{f.net?.added ?? 0} −{f.net?.removed ?? 0}
                 </span>
+                {scope && <>
+                    <span className={state && !state.current ? "cb-review-stale" : "cb-muted"}>
+                        {state ? state.current ? state.decision.decision.replaceAll("_", " ") : "Review again" : "Not reviewed"}
+                    </span>
+                    <ActionButton action={{ kind: "decide", target: scope, decision: "reviewed" }}>Mark file reviewed</ActionButton>
+                    <Button variant="link" size="sm" onClick={() => setComment(scope)}>Comment on file</Button>
+                </>}
             </header>
             <div className="cb-review-change">
                 <div className="cb-review-code">
                     <p className="cb-muted">Net change over the whole session</p>
-                    {f.net ? <Diff text={f.net.diff} /> : <p>No net change remains; the recorded edits are still shown.</p>}
+                    {scope && <p className="cb-muted">Select a line number to comment. Shift-click another on the same side to select a range.</p>}
+                    {f.net ? <Diff text={f.net.diff} selected={comment} onLine={scope ? selectLine : undefined} /> : <p>No net change remains; the recorded edits are still shown.</p>}
                 </div>
                 <aside className="cb-review-behaviors" aria-label={`Behaviors for ${f.path}`}>
                     <h3>What each edit does</h3>
@@ -61,10 +64,18 @@ function FileRow(props: { f: ReviewFile; purpose: string }): JSX.Element {
                             <Button variant="link" size="sm" onClick={() => send({ type: "showEdit", commit: s.hash, sessionMsg: props.purpose })}>
                                 <Icon name="diff" /> {s.id} · {s.hash.slice(0, 7)}
                             </Button>
+                            {scope && <Button variant="link" size="sm" onClick={() => setComment({
+                                kind: "edit", from: s.hash, to: s.hash, path: f.path, ...(scope.branch ? { branch: scope.branch } : {}),
+                            })}>Comment on edit</Button>}
                         </div>
                     ))}
                 </aside>
             </div>
+            {comment && <Composer target={comment} onDone={() => setComment(null)} onCancel={() => setComment(null)} />}
+            {props.threads.filter((t) => t.target.path === f.path).map((t) => <Thread key={t.id} thread={t} current={!!scope && (
+                t.target.kind === "edit" ? t.target.to === scope.to :
+                    reviewKey(t.target) === reviewKey(scope) || reviewKey(t.target) === reviewKey(props.scope!)
+            )} />)}
         </section>
     );
 }
@@ -102,7 +113,7 @@ function Node(props: { item: Extract<TimelineItem<LapReviewStep>, { kind: "node"
                             (s.op === "delete" ? "deleted" : `line${s.new_lines === 1 ? "" : "s"} ${linesOf(s)}`) +
                             (s.from ? ` · from #${s.from.slice(0, 7)}` : "")
                         }
-                        onOpen={() => show(s.id)}
+                        onOpen={() => show(s.hash)}
                     />
                 ))}
             </ol>
@@ -110,25 +121,17 @@ function Node(props: { item: Extract<TimelineItem<LapReviewStep>, { kind: "node"
     );
 }
 
-export function Review(props: {
-    session: string;
-    ticket: string | null;
-    review: LapReview | null;
-    error?: string;
-    /* a session still only in a branch folder */
-    branch?: string;
-    /* an adopted session: its branch, and what that branch's merge stopped */
-    adoptedFrom?: string;
-    stops?: readonly { readonly file: string; readonly at: string }[];
-}): JSX.Element {
+export function Review(props: Omit<Extract<ToView, { type: "review" }>, "type">): JSX.Element {
     const r = props.review;
     const [mode, setMode] = useState<"files" | "intents">("files");
     const [selected, setSelected] = useState("");
     if (r === null) {
         return (
-            <article>
+            <article className="cb-review">
                 <h1>{props.session} review</h1>
                 <p className="cb-muted">lap could not answer: {props.error ?? "no review"}</p>
+                <Button variant="secondary" onClick={() => send({ type: "reviewRefresh" })}>Refresh review</Button>
+                {props.threads.map((t) => <Thread key={t.id} thread={t} current={false} />)}
             </article>
         );
     }
@@ -171,7 +174,10 @@ export function Review(props: {
             <div className="cb-review-toolbar" role="group" aria-label="Review navigation">
                 <Button variant={mode === "files" ? "primary" : "secondary"} aria-pressed={mode === "files"} onClick={() => setMode("files")}>Files first</Button>
                 <Button variant={mode === "intents" ? "primary" : "secondary"} aria-pressed={mode === "intents"} onClick={() => setMode("intents")}>Intent first</Button>
+                <Button variant="ghost" onClick={() => send({ type: "reviewRefresh" })}><Icon name="refresh" /> Refresh</Button>
+                <span className="cb-muted">{props.threads.filter((t) => !t.resolved).length} open threads on {props.ticket ?? "this review"}</span>
             </div>
+            {props.ticket && props.target && <DecisionBar target={props.target} decisions={props.decisions} openThreads={props.threads.filter((t) => !t.resolved).length} />}
             <div className="cb-review-layout">
                 <nav className="cb-review-nav" aria-label={mode === "files" ? "Changed files" : "Recorded intents"}>
                     {choices.map((choice) => (
@@ -183,10 +189,17 @@ export function Review(props: {
                 </nav>
                 <div className="cb-review-content">
                     {mode === "intents" && <><h3><CommitText text={at} /></h3><p className="cb-muted">Complete net diffs for affected files. Other contributing intents remain visible beside their behaviors.</p></>}
-                    {visible.map((f) => <FileRow key={f.path} f={f} purpose={r.purpose} />)}
+                    {visible.map((f) => <FileRow key={f.path} f={f} purpose={r.purpose}
+                        scope={props.ticket ? props.target : null} threads={props.threads} decisions={props.decisions} />)}
                     {files.length === 0 && <p>No recorded edits in this session.</p>}
                 </div>
             </div>
+
+            <details className="cb-section">
+                <summary>All ticket discussion ({props.threads.length})</summary>
+                <p className="cb-muted">Includes comments from earlier sessions and original scopes. Open each original change to inspect what was reviewed.</p>
+                {props.threads.map((t) => <Thread key={t.id} thread={t} current={!!props.target && reviewKey(t.target) === reviewKey(props.target)} />)}
+            </details>
 
             {props.stops && props.stops.length > 0 ? (
                 <section className="cb-section">

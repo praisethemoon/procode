@@ -15,6 +15,8 @@ const Module = require("node:module") as { _load: (req: string, parent: unknown,
 
 import { Board } from "coboard";
 import { cliBin, noCli } from "./cli-bin";
+import type { ToView, ReviewAction } from "../protocol";
+import { decisionFor } from "../review";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "coboard-host-"));
 const commands = new Map<string, (...a: unknown[]) => unknown>();
@@ -111,6 +113,7 @@ const fake = {
                 onDidDispose(fn: () => void) {
                     gone.push(fn);
                 },
+                onDidChangeViewState() { return { dispose() {} }; },
                 dispose() {
                     p.disposed = true;
                     for (const fn of gone) fn();
@@ -428,4 +431,66 @@ test("clicking a lap edit on a ticket opens it as a diff at the edited line", { 
     groups.clear();
     await commands.get("coboard.showEdit")!("L2");
     assert.equal(diffs().at(-1)![4].viewColumn, -2);
+});
+
+test("review UI messages and MCP share a durable comment, fix, reply and re-review loop", { skip: !LAP && noCli("lap") }, async () => {
+    const b = new Board(root);
+    const ticket = b.create({ kind: "ticket", epic: "E-1", title: "Feedback exercise" }).id;
+    const lap = (...args: string[]) => JSON.parse(execFileSync(LAP, [...args, "--json"], { cwd: root, encoding: "utf8" }));
+    const mcp = require(require.resolve("coboard").replace(/index\.js$/, "mcp.js"));
+    const call = async (name: string, args: object) => {
+        const out = await mcp.handle({ id: 1, method: "tools/call", params: { name, arguments: args } }, { cwd: root, author: "agent" });
+        assert.notEqual(out.result.isError, true, out.result.content[0].text);
+        return JSON.parse(out.result.content[0].text);
+    };
+    const waitFor = async <T>(get: () => T | undefined): Promise<T> => {
+        for (let i = 0; i < 300; i++) {
+            const found = get();
+            if (found !== undefined) return found;
+            await new Promise((resolve) => setTimeout(resolve, 10));
+        }
+        throw new Error("host response did not arrive");
+    };
+    lap("session", "start", "Review feedback example", "--meta", `ticket=${ticket}`);
+    const session = lap("session", "current").session.id;
+    fs.writeFileSync(path.join(root, "review.c"), "original review content\n");
+    lap("commit", "review.c", "-i", "Exercise real review feedback", "-b", "Records the content a person will question");
+    onMessage!({ type: "review", session, ticket });
+    const panel = made.at(-1)!;
+    const messages = () => panel.sent as ToView[];
+    const latest = () => messages().filter((m): m is Extract<ToView, { type: "review" }> => m.type === "review").at(-1);
+    panel.send({ type: "ready" });
+    const first = await waitFor(latest), scope = first.target!;
+    let request = 0;
+    const act = async (action: ReviewAction) => {
+        const id = `test-${++request}`;
+        panel.send({ type: "reviewAction", request: id, action });
+        return waitFor(() => messages().find((m): m is Extract<ToView, { type: "reviewResult" }> => m.type === "reviewResult" && m.request === id));
+    };
+    assert.equal((await act({ kind: "decide", target: scope, decision: "reviewed" })).error, undefined);
+    assert.equal((await act({ kind: "comment", target: { ...scope, path: "review.c", side: "after", start: 1, end: 1 }, body: "Please explain this change." })).error, undefined);
+    const thread = b.reviewThreads(ticket)[0];
+    assert.equal((await call("board_review_list", { ticket })).threads[0].id, thread.id);
+    assert.match((await act({ kind: "decide", target: scope, decision: "approved" })).error ?? "", /resolve/);
+
+    fs.writeFileSync(path.join(root, "review.c"), "revised after feedback\n");
+    lap("commit", "review.c", "-i", "Address the review concern", "-b", "Revises the questioned wording for clarity");
+    await call("board_review_comment", { thread: thread.id, body: "Recorded a clearer version in Lap. Please review." });
+    panel.send({ type: "reviewRefresh" });
+    const changed = await waitFor(() => { const r = latest(); return r?.target?.to !== scope.to && r?.threads[0]?.comments.length === 2 ? r : undefined; });
+    assert.equal(decisionFor(changed.target!, changed.decisions)?.current, false);
+    assert.equal(changed.threads[0].resolved, false, "a reply does not resolve a concern");
+    panel.send({ type: "reviewOriginal", thread: thread.id });
+    const original = await waitFor(() => messages().find((m): m is Extract<ToView, { type: "reviewOriginal" }> => m.type === "reviewOriginal"));
+    assert.ok(original.original.ok && original.original.review?.files[0].diff.includes("original review content"));
+    assert.match((await act({ kind: "decide", target: scope, decision: "approved" })).error ?? "", /refresh/);
+    assert.equal((await act({ kind: "resolve", thread: thread.id, resolved: true })).error, undefined);
+    assert.equal((await act({ kind: "decide", target: changed.target!, decision: "approved" })).error, undefined);
+    assert.equal(new Board(root).reviewThread(thread.id).comments.length, 2);
+    assert.equal(new Board(root).reviewThread(thread.id).resolved, true);
+    assert.equal(b.get(ticket).status, "todo", "review approval never changes workflow status");
+    assert.deepEqual(fs.readdirSync(b.dir).sort(), [".gitignore", "log.jsonl"]);
+    lap("session", "end");
+    panel.send({ type: "ready" });
+    await waitFor(() => latest()?.decisions.at(-1)?.decision === "approved" ? true : undefined);
 });

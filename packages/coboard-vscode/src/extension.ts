@@ -20,7 +20,7 @@ import {
     staleParentMessage,
     search,
     sessionCommits,
-    sessionReview,
+    resolveReviewTarget,
     startSession,
     ticketSessions,
     view,
@@ -31,6 +31,7 @@ import type { ViewMode } from "./kanban";
 import { BESIDE, diffColumn } from "./placement";
 import { sessionKey } from "./protocol";
 import type { Choices, SidebarToHost, SidebarToView, ToHost, ToView } from "./protocol";
+import { actOnReview, readReview, threadForReview } from "./review-service";
 
 let board: Board | null = null;
 /* List or Kanban for epic and milestone tabs, remembered per workspace. */
@@ -248,8 +249,8 @@ function refreshAll(tree: Sidebar): void {
     tree.refresh();
     const all = items();
     for (const [id, panel] of panels) {
-        // A review shows a finished session; the board changing does not change it.
-        if (!id.startsWith(REVIEW)) push(id, panel, all);
+        if (id.startsWith(REVIEW)) void pushReview(id, panel);
+        else push(id, panel, all);
     }
 }
 
@@ -270,23 +271,24 @@ interface ReviewOf {
     readonly stops?: readonly { readonly file: string; readonly at: string }[];
 }
 const reviews = new Map<string, ReviewOf>();
+const reviewReads = new WeakMap<vscode.WebviewPanel, number>();
 
 async function pushReview(key: string, panel: vscode.WebviewPanel): Promise<void> {
     const of = reviews.get(key) ?? { session: key.slice(REVIEW.length), ticket: null };
-    const b = currentBoard();
-    if (!b) return;
-    syncLapPath();
-    const r = await sessionReview(b.root, of.session, of.branch);
-    const msg: ToView = {
-        type: "review",
-        session: of.session,
-        ticket: of.ticket,
-        review: r.value,
-        ...(r.error ? { error: r.error } : {}),
-        ...(of.branch ? { branch: of.branch } : {}),
-        ...(of.adoptedFrom ? { adoptedFrom: of.adoptedFrom, stops: of.stops ?? [] } : {}),
-    };
-    void panel.webview.postMessage(msg);
+    const sequence = (reviewReads.get(panel) ?? 0) + 1;
+    reviewReads.set(panel, sequence);
+    try {
+        const b = requireBoard();
+        syncLapPath();
+        const data = await readReview(b, of);
+        if (!places.has(panel) || reviewReads.get(panel) !== sequence) return;
+        const msg: ToView = { type: "review", ...of, ...data };
+        void panel.webview.postMessage(msg);
+    } catch (e) {
+        if (places.has(panel) && reviewReads.get(panel) === sequence) {
+            void panel.webview.postMessage({ type: "error", message: (e as Error).message } satisfies ToView);
+        }
+    }
 }
 
 function openReview(ctx: vscode.ExtensionContext, tree: Sidebar, of: ReviewOf): void {
@@ -305,6 +307,9 @@ function openReview(ctx: vscode.ExtensionContext, tree: Sidebar, of: ReviewOf): 
     });
     panel.iconPath = new vscode.ThemeIcon("git-pull-request");
     track(ctx, tree, panel, key);
+    panel.onDidChangeViewState(() => {
+        if (panel.active) void pushReview(key, panel);
+    });
     panel.webview.html = html(panel.webview, media, "board.js", key);
 }
 
@@ -391,6 +396,38 @@ async function onMessage(ctx: vscode.ExtensionContext, tree: Sidebar, panel: vsc
             case "history":
                 travel(panel, m.go);
                 return;
+            case "reviewRefresh":
+                if (id.startsWith(REVIEW)) await pushReview(id, panel);
+                return;
+            case "reviewAction": {
+                try {
+                    const of = reviews.get(id);
+                    if (!of) throw new BoardError("invalid", "open a session review first");
+                    syncLapPath();
+                    await actOnReview(requireBoard(), of, m.action, author());
+                    void panel.webview.postMessage({ type: "reviewResult", request: m.request } satisfies ToView);
+                    refreshAll(tree);
+                } catch (e) {
+                    void panel.webview.postMessage({ type: "reviewResult", request: m.request, error: (e as Error).message } satisfies ToView);
+                }
+                return;
+            }
+            case "reviewOriginal": {
+                const of = reviews.get(id);
+                if (!of) throw new BoardError("invalid", "open a session review first");
+                const b = requireBoard(), thread = threadForReview(b, of, m.thread);
+                syncLapPath();
+                const original = await resolveReviewTarget(b.root, thread.target);
+                void panel.webview.postMessage({ type: "reviewOriginal", thread: thread.id, original } satisfies ToView);
+                return;
+            }
+            case "reviewHandoff": {
+                const ticket = reviews.get(id)?.ticket;
+                if (!ticket) throw new BoardError("invalid", "this review has no linked ticket");
+                await vscode.env.clipboard.writeText(`Address the review on ${ticket}. Read board_review_list, inspect original targets with board_review_get, record changes in Lap, then reply on each thread. Leave resolution to me.`);
+                void vscode.window.showInformationMessage(`Copied the review handoff for ${ticket}. Paste it into your agent.`);
+                return;
+            }
             case "review":
                 openReview(ctx, tree, {
                     session: m.session,
@@ -447,7 +484,7 @@ async function onMessage(ctx: vscode.ExtensionContext, tree: Sidebar, panel: vsc
         refreshAll(tree);
     } catch (e) {
         fail(e);
-        push(id, panel);
+        if (!id.startsWith(REVIEW)) push(id, panel);
     }
 }
 
@@ -679,7 +716,19 @@ export function activate(ctx: vscode.ExtensionContext): void {
     watcher.onDidChange(later);
     watcher.onDidCreate(later);
     watcher.onDidDelete(later);
-    ctx.subscriptions.push(watcher, vscode.workspace.onDidChangeWorkspaceFolders(() => refreshAll(tree)));
+    const lapWatcher = vscode.workspace.createFileSystemWatcher("**/.lap/log/*.jsonl");
+    lapWatcher.onDidChange(later);
+    lapWatcher.onDidCreate(later);
+    lapWatcher.onDidDelete(later);
+    /* A shared board or branch may live outside the workspace watcher.
+     * Poll visible reviews only; opening or refreshing never writes data. */
+    const feedbackTimer = setInterval(() => {
+        for (const [id, panel] of panels) if (id.startsWith(REVIEW) && panel.visible) void pushReview(id, panel);
+    }, 5000);
+    feedbackTimer.unref();
+    ctx.subscriptions.push(watcher, lapWatcher,
+        { dispose: () => { clearInterval(feedbackTimer); clearTimeout(timer); } },
+        vscode.workspace.onDidChangeWorkspaceFolders(() => refreshAll(tree)));
 }
 
 export function deactivate(): void {

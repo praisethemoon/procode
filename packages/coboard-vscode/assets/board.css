@@ -1030,7 +1030,8 @@ body {
 }
 
 /* Review layout consumes the same semantic tokens as its Baukasten controls. */
-.cb-review { color: var(--bk-color-foreground); font-family: var(--bk-font-family-sans); }
+.cb-review-page { max-width: none; padding: var(--bk-padding-lg); }
+.cb-review { color: var(--bk-color-foreground); font-family: var(--bk-font-family-sans); font-size: var(--bk-font-size-base); }
 .cb-review .cb-muted { color: var(--bk-color-foreground-muted); }
 .cb-review-toolbar, .cb-review-filehead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--bk-gap-sm); padding: var(--bk-padding-md); }
 .cb-review-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 3fr); gap: var(--bk-gap-lg); }
@@ -1054,3 +1055,17 @@ body {
 @media (max-width: 600px) {
     .cb-review-layout { grid-template-columns: minmax(0, 1fr); }
 }
+
+.cb-review-decision { padding: var(--bk-padding-md); margin-bottom: var(--bk-spacing-4); background: var(--bk-color-background-secondary); border: var(--bk-border-width-1) solid var(--bk-color-border); border-radius: var(--bk-radius-sm); }
+.cb-review-compose, .cb-review-thread { padding: var(--bk-padding-md); border-top: var(--bk-border-width-1) solid var(--bk-color-divider); }
+.cb-review-thread { overflow-wrap: anywhere; background: var(--bk-color-background); }
+.cb-review-thread .cb-review-toolbar, .cb-review-compose .cb-review-toolbar, .cb-review-decision .cb-review-toolbar { padding: var(--bk-spacing-2) 0; }
+.cb-review-message + .cb-review-message { border-top: var(--bk-border-width-1) solid var(--bk-color-divider); padding-top: var(--bk-spacing-2); }
+.cb-review-error { color: var(--bk-color-danger); white-space: normal; }
+.cb-review-stale { color: var(--bk-color-warning); }
+.cb-review-action { display: inline-flex; flex-direction: column; gap: var(--bk-gap-xs); max-width: 100%; }
+.cb-review .cb-diff-row { display: flex; align-items: baseline; gap: var(--bk-gap-xs); white-space: normal; }
+.cb-review .cb-diff-text { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; flex: 1; }
+.cb-review .cb-diff-number { flex-shrink: 0; min-width: var(--bk-size-xl); text-align: end; font: inherit; color: var(--bk-color-foreground-muted); }
+.cb-review .cb-diff-selected { outline: var(--bk-border-width-1) solid var(--bk-color-border-focus); outline-offset: calc(-1 * var(--bk-border-width-1)); }
+.cb-review button:focus-visible, .cb-review summary:focus-visible { outline: var(--bk-border-width-2) solid var(--bk-color-border-focus); outline-offset: var(--bk-spacing-0-5); }

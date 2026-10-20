@@ -1,7 +1,7 @@
 /* The messages between a board tab and the extension host. Types only, so
  * both sides compile against the same shapes. */
 
-import type { LapCommit, LapReview, LapSession, Summary, View } from "coboard";
+import type { LapCommit, LapReview, LapSession, ResolvedReview, ReviewDecision, ReviewTarget, ReviewThread, Summary, View } from "coboard";
 
 import type { ViewMode } from "./kanban";
 
@@ -17,6 +17,12 @@ export interface Sessions {
     readonly error?: string;
 }
 
+export type ReviewAction =
+    | { readonly kind: "comment"; readonly target: ReviewTarget; readonly body: string }
+    | { readonly kind: "reply"; readonly thread: string; readonly body: string }
+    | { readonly kind: "resolve"; readonly thread: string; readonly resolved: boolean }
+    | { readonly kind: "decide"; readonly target: ReviewTarget; readonly decision: ReviewDecision["decision"] };
+
 export type ToView =
     | { readonly type: "data"; readonly view: View | null; readonly id: string; readonly choices: Choices; readonly mode: ViewMode }
     | { readonly type: "sessions"; readonly ticket: string; readonly sessions: Sessions }
@@ -29,11 +35,16 @@ export type ToView =
           readonly session: string;
           readonly ticket: string | null;
           readonly review: LapReview | null;
+          readonly target: ReviewTarget | null;
+          readonly threads: readonly ReviewThread[];
+          readonly decisions: readonly ReviewDecision[];
           readonly error?: string;
           readonly branch?: string;
           readonly adoptedFrom?: string;
           readonly stops?: readonly { readonly file: string; readonly at: string }[];
       }
+    | { readonly type: "reviewResult"; readonly request: string; readonly error?: string }
+    | { readonly type: "reviewOriginal"; readonly thread: string; readonly original: ResolvedReview }
     | { readonly type: "error"; readonly message: string };
 
 export type Fields = {
@@ -48,6 +59,10 @@ export type Fields = {
 
 export type ToHost =
     | { readonly type: "ready" }
+    | { readonly type: "reviewRefresh" }
+    | { readonly type: "reviewAction"; readonly request: string; readonly action: ReviewAction }
+    | { readonly type: "reviewOriginal"; readonly thread: string }
+    | { readonly type: "reviewHandoff" }
     /* A link in a tab: newTab false shows the item in that tab, true (⌘- or
      * Ctrl-click, the middle button) in a tab of its own. */
     | { readonly type: "open"; readonly id: string; readonly newTab: boolean }

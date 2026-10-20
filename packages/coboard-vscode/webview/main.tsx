@@ -15,30 +15,25 @@ import { Epic, Milestone, Ticket } from "./views";
 type Data = Extract<ToView, { type: "data" }>;
 type ReviewData = Extract<ToView, { type: "review" }>;
 
-/* A session's review tab: one message, drawn once. */
+/* Refresh data without remounting the review or discarding feedback drafts. */
 function ReviewApp(props: { session: string }): JSX.Element {
     const [data, setData] = useState<ReviewData | null>(null);
+    const [error, setError] = useState("");
     useEffect(() => {
         const stop = listen((m) => {
-            if (m.type === "review") setData(m);
+            if (m.type === "review") { setData(m); setError(""); }
+            if (m.type === "error") setError(m.message);
         });
         send({ type: "ready" });
         return stop;
     }, []);
     return (
-        <main className="cb-page">
+        <main className="cb-page cb-review-page">
+            {error && <p role="alert" className="cb-error">{error}</p>}
             {data === null ? (
                 <p className="cb-muted">Reading {props.session} from lap…</p>
             ) : (
-                <Review
-                    session={data.session}
-                    ticket={data.ticket}
-                    review={data.review}
-                    error={data.error}
-                    branch={data.branch}
-                    adoptedFrom={data.adoptedFrom}
-                    stops={data.stops}
-                />
+                <Review {...data} />
             )}
         </main>
     );

@@ -32,6 +32,10 @@
     "./summary": {
       "types": "./out/summary.d.ts",
       "default": "./out/summary.js"
+    },
+    "./review": {
+      "types": "./out/review.d.ts",
+      "default": "./out/review.js"
     }
   },
   "typesVersions": {
@@ -44,6 +48,9 @@
       ],
       "lap": [
         "out/lap.d.ts"
+      ],
+      "review": [
+        "out/review.d.ts"
       ]
     }
   },
