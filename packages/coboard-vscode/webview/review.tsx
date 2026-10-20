@@ -180,12 +180,45 @@ export function Review(props: Omit<Extract<ToView, { type: "review" }>, "type">)
             {props.ticket && props.target && <DecisionBar target={props.target} decisions={props.decisions} openThreads={props.threads.filter((t) => !t.resolved).length} />}
             <div className="cb-review-layout">
                 <nav className="cb-review-nav" aria-label={mode === "files" ? "Changed files" : "Recorded intents"}>
-                    {choices.map((choice) => (
-                        <Button key={choice} variant={choice === at ? "secondary" : "ghost"} width="block"
-                            aria-pressed={choice === at} onClick={() => setSelected(choice)}>
-                            <span className="cb-review-choice">{choice || "No intent recorded"}</span>
-                        </Button>
-                    ))}
+                    <header className="cb-review-nav-heading">
+                        <span>{mode === "files" ? "Changed files" : "Recorded intents"}</span><span>{choices.length}</span>
+                    </header>
+                    <ul className="cb-review-nav-list" onKeyDown={(e) => {
+                        if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) return;
+                        const rows = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>(".cb-review-nav-row"));
+                        if (!rows.length) return;
+                        e.preventDefault();
+                        const i = rows.indexOf(document.activeElement as HTMLButtonElement);
+                        const next = e.key === "Home" ? 0 : e.key === "End" ? rows.length - 1 :
+                            (i + (e.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length;
+                        rows[next].focus();
+                    }}>
+                        {choices.map((choice) => {
+                            const affected = mode === "files" ? files.filter((f) => f.path === choice) : filesForIntent(files, choice);
+                            const paths = new Set(affected.map((f) => f.path));
+                            const open = props.threads.filter((t) => !t.resolved && t.target.path && paths.has(t.target.path)).length;
+                            const stale = props.target && affected.some((f) => {
+                                const state = decisionFor(fileTarget(f, props.target!), props.decisions);
+                                return state && !state.current;
+                            });
+                            const { name, dir } = splitPath(choice);
+                            return <li key={choice}><Button variant="ghost" size="sm" className="cb-review-nav-row"
+                                aria-current={choice === at ? "true" : undefined} title={choice}
+                                onClick={() => setSelected(choice)}>
+                                <span className="cb-review-nav-main">
+                                    <Icon name={mode === "files" ? "file-code" : "lightbulb"} />
+                                    <span className="cb-review-choice">
+                                        <span className="cb-review-nav-name">{mode === "files" ? name : choice || "No intent recorded"}</span>
+                                        <span className="cb-review-nav-detail">{mode === "files" ? dir || "Repository root" : `${affected.length} affected file${affected.length === 1 ? "" : "s"}`}</span>
+                                    </span>
+                                </span>
+                                <span className="cb-review-nav-meta">
+                                    {stale && <span className="cb-review-stale" title="Review again" aria-label="Review again"><Icon name="refresh" /></span>}
+                                    {open > 0 && <span className="cb-review-nav-count" title={`${open} open comments`} aria-label={`${open} open comments`}><Icon name="comment" /> {open}</span>}
+                                </span>
+                            </Button></li>;
+                        })}
+                    </ul>
                 </nav>
                 <div className="cb-review-content">
                     {mode === "intents" && <><h3><CommitText text={at} /></h3><p className="cb-muted">Complete net diffs for affected files. Other contributing intents remain visible beside their behaviors.</p></>}
