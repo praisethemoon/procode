@@ -30,11 +30,17 @@ fs.writeFileSync(
     fs.readFileSync(codicon, "utf8").replace(/url\(["']?\.?\/?codicon\.ttf[^)"']*["']?\)/g, 'url("./codicon.ttf")'),
 );
 
-await esbuild.build({
+const webviewBuild = await esbuild.build({
+    absWorkingDir: root,
+    metafile: true,
     entryPoints: { board: path.join(root, "webview", "main.tsx"), sidebar: path.join(root, "webview", "sidebar.tsx") },
     outdir: out,
     bundle: true,
-    format: "iife",
+    // Keep the diff renderer and Shiki grammars out of ordinary board loads.
+    // Every chunk is packaged locally; the webview never fetches a CDN asset.
+    format: "esm",
+    splitting: true,
+    chunkNames: "board-[name]-[hash]",
     platform: "browser",
     target: "es2022",
     jsx: "automatic",
@@ -54,6 +60,15 @@ await esbuild.build({
         },
     ],
 });
+
+// Hashed grammar chunks change with dependency updates. Remove only obsolete
+// generated board chunks after a successful build, not other webview assets.
+const emitted = new Set(Object.keys(webviewBuild.metafile.outputs).map((f) => path.resolve(root, f)));
+for (const file of fs.readdirSync(out)) {
+    if (/^board-.+-[A-Z0-9]{8}\.js$/.test(file) && !emitted.has(path.join(out, file))) {
+        fs.unlinkSync(path.join(out, file));
+    }
+}
 
 await esbuild.build({
     entryPoints: [path.join(root, "out", "extension.js")],

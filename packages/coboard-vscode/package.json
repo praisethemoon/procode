@@ -124,6 +124,7 @@
     "vscode:prepublish": "npm run compile"
   },
   "dependencies": {
+    "@pierre/diffs": "1.5.2",
     "baukasten-ui": "^0.3.0",
     "coboard": "*",
     "react": "^18.3.1",

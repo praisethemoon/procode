@@ -319,7 +319,7 @@ function html(webview: vscode.Webview, media: vscode.Uri, script: string, id: st
     const csp = [
         "default-src 'none'",
         `style-src ${webview.cspSource} 'unsafe-inline'`,
-        `script-src 'nonce-${nonce}'`,
+        `script-src 'nonce-${nonce}' ${webview.cspSource}`,
         `font-src ${webview.cspSource} data:`,
         `img-src ${webview.cspSource} https: data:`,
     ].join("; ");
@@ -336,7 +336,7 @@ ${css}
 </head>
 <body>
 <div id="root" data-id="${id}"></div>
-<script nonce="${nonce}" src="${uri(script)}"></script>
+<script type="module" nonce="${nonce}" src="${uri(script)}"></script>
 </body>
 </html>`;
 }

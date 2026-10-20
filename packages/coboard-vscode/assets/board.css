@@ -1057,8 +1057,9 @@ body {
 .cb-review-behaviors { border-left: var(--bk-border-width-1) solid var(--bk-color-border); }
 .cb-review-behavior { padding: var(--bk-padding-sm); overflow-wrap: anywhere; }
 .cb-review-behavior + .cb-review-behavior { border-top: var(--bk-border-width-1) solid var(--bk-color-divider); }
-.cb-review .cb-diff { margin: 0; padding: var(--bk-padding-xs); border: 0; font: var(--bk-font-size-sm)/var(--bk-line-height-relaxed) var(--bk-font-family-mono); }
-.cb-review .cb-diff > div { white-space: pre-wrap; overflow-wrap: anywhere; padding: 0 var(--bk-spacing-1); }
+.cb-review-pierre { min-width: 0; }
+.cb-review-pierre diffs-container { display: block; }
+.cb-review-diff-fallback { white-space: pre-wrap; overflow-wrap: anywhere; font: var(--bk-font-size-sm)/var(--bk-line-height-relaxed) var(--bk-font-family-mono); }
 .cb-review summary { cursor: pointer; padding: var(--bk-padding-sm); }
 @media (max-width: 850px) {
     .cb-review-change { grid-template-columns: minmax(0, 1fr); }
@@ -1076,12 +1077,4 @@ body {
 .cb-review-error { color: var(--bk-color-danger); white-space: normal; }
 .cb-review-stale { color: var(--bk-color-warning); }
 .cb-review-action { display: inline-flex; flex-direction: column; gap: var(--bk-gap-xs); max-width: 100%; }
-.cb-review .cb-diff-row { display: flex; align-items: baseline; gap: var(--bk-gap-xs); white-space: normal; }
-.cb-review .cb-diff-text { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; flex: 1; }
-.cb-review .cb-diff-number { flex-shrink: 0; min-width: var(--bk-size-xl); text-align: end; font: inherit; color: var(--bk-color-foreground-muted); }
-.cb-review .cb-diff-selected { outline: var(--bk-border-width-1) solid var(--bk-color-border-focus); outline-offset: calc(-1 * var(--bk-border-width-1)); }
-.cb-syntax-comment { color: var(--bk-color-foreground-muted); font-style: italic; }
-.cb-syntax-keyword { color: color-mix(in srgb, var(--bk-color-link) 80%, var(--bk-color-foreground)); font-weight: var(--bk-font-weight-medium); }
-.cb-syntax-string { color: color-mix(in srgb, var(--bk-color-success) 70%, var(--bk-color-foreground)); }
-.cb-syntax-number { color: color-mix(in srgb, var(--bk-color-info) 70%, var(--bk-color-foreground)); }
 .cb-review button:focus-visible, .cb-review summary:focus-visible { outline: var(--bk-border-width-2) solid var(--bk-color-border-focus); outline-offset: var(--bk-spacing-0-5); }
