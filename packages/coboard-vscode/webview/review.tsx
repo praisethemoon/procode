@@ -30,14 +30,28 @@ type Presentation = "individual" | "combined";
 function FileRow(props: { presentation: Presentation; intent?: string; f: ReviewFile; purpose: string; scope: ReviewTarget | null; threads: readonly ReviewThread[]; decisions: readonly ReviewDecision[] }): JSX.Element {
     const f = props.f;
     const scope = props.scope && fileTarget(f, props.scope);
-    const [comment, setComment] = useState<ReviewTarget | null>(null);
+    const [active, setActive] = useState<{ target: ReviewTarget; place: string; focus: boolean } | null>(null);
+    const [drafts, setDrafts] = useState<Record<string, string>>({});
+    const comment = active?.target ?? null;
+    const openComment = (target: ReviewTarget, place: string, focus = true) => setActive({ target, place, focus });
+    const composer = (place: string) => {
+        if (!active || active.place !== place) return null;
+        const key = JSON.stringify(active.target);
+        const close = () => {
+            setDrafts((all) => { const next = { ...all }; delete next[key]; return next; });
+            setActive((now) => now && JSON.stringify(now.target) === key ? null : now);
+        };
+        return <Composer key={key} target={active.target} autoFocus={active.focus}
+            draft={{ body: drafts[key] ?? "", onChange: (body) => setDrafts((all) => ({ ...all, [key]: body })) }}
+            onDone={close} onCancel={close} />;
+    };
     const state = scope && decisionFor(scope, props.decisions);
     const rows = props.presentation === "individual"
         ? f.steps.filter((s) => props.intent === undefined || s.intent === props.intent).map((s) => ({ diff: null, steps: [s], edit: s }))
         : reviewRows(f).map((row) => ({ ...row, edit: undefined }));
-    const selectLine = (target: ReviewTarget, side: "before" | "after", line: number, extend: boolean) => {
+    const selectLine = (target: ReviewTarget, place: string, side: "before" | "after", line: number, extend: boolean) => {
         const start = extend && comment?.side === side && reviewKey(comment) === reviewKey(target) ? comment.start ?? line : line;
-        setComment({ ...target, side, start: Math.min(start, line), end: Math.max(start, line) });
+        openComment({ ...target, side, start: Math.min(start, line), end: Math.max(start, line) }, place, false);
     };
     return (
         <section className="cb-review-file">
@@ -52,9 +66,10 @@ function FileRow(props: { presentation: Presentation; intent?: string; f: Review
                         {state ? state.current ? state.decision.decision.replaceAll("_", " ") : "Review again" : "Not reviewed"}
                     </span>
                     <ActionButton action={{ kind: "decide", target: scope, decision: "reviewed" }}>Mark file reviewed</ActionButton>
-                    <Button variant="link" size="sm" onClick={() => setComment(scope)}>Comment on file</Button>
+                    <Button variant="link" size="sm" onClick={() => openComment(scope, "file")}>Comment on file</Button>
                 </>}
             </header>
+            {composer("file")}
             {scope && <p className="cb-review-hint cb-muted">Select a line number to comment. Shift-click another on the same side to select a range.</p>}
             {rows.map((row, index) => {
                 const target: ReviewTarget | null = scope && (row.edit ? {
@@ -62,13 +77,15 @@ function FileRow(props: { presentation: Presentation; intent?: string; f: Review
                     ...(scope.branch ? { branch: scope.branch } : {}),
                 } : scope);
                 const selected = target && comment && reviewKey(comment) === reviewKey(target) ? comment : null;
-                const onLine = target ? (side: "before" | "after", line: number, extend: boolean) => selectLine(target, side, line, extend) : undefined;
+                const linePlace = `line:${props.presentation}:${row.edit?.hash ?? index}`;
+                const onLine = target ? (side: "before" | "after", line: number, extend: boolean) => selectLine(target, linePlace, side, line, extend) : undefined;
                 return <div className="cb-review-change" key={row.edit?.hash ?? index}>
                 <h3 className="cb-review-column-title cb-review-code-title">{row.edit ? `${row.edit.id} · individual edit` : row.diff ? `Change ${index + 1} · net diff` : "Earlier edits"}</h3>
                 <h3 className="cb-review-column-title cb-review-intent-title">{row.edit ? "What this edit does" : "Recorded edits in this region"}</h3>
                 <div className="cb-review-code">
                     {row.edit ? <EditDiff hash={row.edit.hash} path={f.path} hideLeadingSeparator selected={selected} onLine={onLine} /> :
                     row.diff ? <Diff text={row.diff} path={f.path} hideLeadingSeparator selected={selected} onLine={onLine} /> : <p>No matching net change remains; these edits are retained for review.</p>}
+                    {composer(linePlace)}
                 </div>
                 <aside className="cb-review-behaviors" aria-label={`Behaviors for ${f.path}`}>
                     {row.steps.length === 0 && <p className="cb-muted">No recorded edit could be matched to this region.</p>}
@@ -79,14 +96,14 @@ function FileRow(props: { presentation: Presentation; intent?: string; f: Review
                             <Button variant="link" size="sm" onClick={() => send({ type: "showEdit", commit: s.hash, sessionMsg: props.purpose })}>
                                 <Icon name="diff" /> {s.id} · {s.hash.slice(0, 7)}
                             </Button>
-                            {scope && <Button variant="link" size="sm" onClick={() => setComment({
+                            {scope && <Button variant="link" size="sm" onClick={() => openComment({
                                 kind: "edit", from: s.hash, to: s.hash, path: f.path, ...(scope.branch ? { branch: scope.branch } : {}),
-                            })}>Comment on edit</Button>}
+                            }, `edit:${s.hash}`)}>Comment on edit</Button>}
+                            {composer(`edit:${s.hash}`)}
                         </div>
                     ))}
                 </aside>
             </div>; })}
-            {comment && <Composer target={comment} onDone={() => setComment(null)} onCancel={() => setComment(null)} />}
             {props.threads.filter((t) => t.target.path === f.path).map((t) => <Thread key={t.id} thread={t} current={!!scope && (
                 t.target.kind === "edit" ? t.target.to === scope.to :
                     reviewKey(t.target) === reviewKey(scope) || reviewKey(t.target) === reviewKey(props.scope!)

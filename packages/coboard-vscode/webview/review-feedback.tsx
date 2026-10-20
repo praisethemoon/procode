@@ -26,8 +26,9 @@ export function ActionButton(props: { action: ReviewAction; children: ReactNode;
     </span>;
 }
 
-export function Composer(props: { target?: ReviewTarget; thread?: string; onDone?: () => void; onCancel?: () => void }): JSX.Element {
-    const [body, setBody] = useState(""), [busy, setBusy] = useState(false), [error, setError] = useState("");
+export function Composer(props: { target?: ReviewTarget; thread?: string; draft?: { body: string; onChange: (body: string) => void }; autoFocus?: boolean; onDone?: () => void; onCancel?: () => void }): JSX.Element {
+    const [localBody, setLocalBody] = useState(""), [busy, setBusy] = useState(false), [error, setError] = useState("");
+    const body = props.draft?.body ?? localBody, setBody = props.draft?.onChange ?? setLocalBody;
     return <form className="cb-review-compose" onSubmit={async (e) => {
         e.preventDefault();
         if (!body.trim() || busy) return;
@@ -39,7 +40,7 @@ export function Composer(props: { target?: ReviewTarget; thread?: string; onDone
         finally { setBusy(false); }
     }}>
         {props.target && <p className="cb-muted">Comment on {targetLabel(props.target)}</p>}
-        <TextArea fullWidth rows={3} maxLength={20000} disabled={busy} value={body}
+        <TextArea fullWidth rows={3} maxLength={20000} disabled={busy} value={body} autoFocus={props.autoFocus}
             aria-label={props.thread ? `Reply to ${props.thread}` : "Review comment"}
             placeholder={props.thread ? "Reply to this thread…" : "What should be checked or changed?"}
             onChange={(e) => setBody(e.target.value)} />
