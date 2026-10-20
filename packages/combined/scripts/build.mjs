@@ -240,6 +240,8 @@ fs.copyFileSync(path.join(here, "media", "procode.png"), path.join(dist, "icon.p
 fs.writeFileSync(path.join(dist, ".vscodeignore"), "**/*.map\n");
 // The Marketplace page: the extension's own README, not the repository's.
 fs.copyFileSync(path.join(here, "README.md"), path.join(dist, "README.md"));
+// Ship the release notes so the installed extension exposes its changelog.
+fs.copyFileSync(path.join(repo, "CHANGELOG.md"), path.join(dist, "CHANGELOG.md"));
 
 /* ----------------------------------------------------------------- bundles */
 
