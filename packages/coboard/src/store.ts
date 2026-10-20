@@ -24,6 +24,7 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { applyReviewEvent, emptyReviews, reviewKey, reviewTarget, reviewText, type ReviewDecision, type ReviewState, type ReviewTarget, type ReviewThread } from "./review";
 
 import {
     Archived,
@@ -202,6 +203,7 @@ export interface Placement {
 }
 
 interface State {
+    reviews: ReviewState;
     items: Map<string, Item>;
     comments: Map<string, Comment[]>;
     /* The items archived themselves, with their archive record. */
@@ -248,6 +250,7 @@ export class Board {
 
     private load(): State {
         const st: State = {
+            reviews: emptyReviews(),
             items: new Map(),
             comments: new Map(),
             archived: new Map(),
@@ -269,6 +272,7 @@ export class Board {
             } catch {
                 continue; // a torn final line from a crash; never acknowledged
             }
+            applyReviewEvent(st.reviews, rec);
             if (rec["op"] === "put") {
                 const item = rec["item"] as Item;
                 const kind = kindOf(item?.id ?? "");
@@ -381,6 +385,74 @@ export class Board {
         } finally {
             fs.rmSync(lock, { force: true });
         }
+    }
+
+    reviewThreads(ticket: string): ReviewThread[] {
+        if (this.get(ticket).kind !== "ticket") throw new BoardError("invalid", "review threads belong to a ticket");
+        return [...this.load().reviews.threads.values()].filter((t) => t.ticket === ticket);
+    }
+
+    reviewDecisions(ticket: string): ReviewDecision[] {
+        return this.load().reviews.decisions.filter((d) => d.ticket === ticket);
+    }
+
+    reviewThread(id: string): ReviewThread {
+        const thread = this.load().reviews.threads.get(id);
+        if (!thread) throw new BoardError("not_found", `no review thread ${id}`);
+        return thread;
+    }
+
+    reviewCreate(ticket: string, target: ReviewTarget, body: string, author: string): ReviewThread {
+        const anchor = reviewTarget(target);
+        const comment = { body: reviewText(body, "comment"), author: reviewText(author, "author", 200), at: now() };
+        return this.write((st) => {
+            if (st.items.get(ticket)?.kind !== "ticket") throw new BoardError("not_found", `no ticket ${ticket}`);
+            const thread: ReviewThread = {
+                id: `RT-${st.reviews.next}`, ticket, target: anchor, comments: [comment], resolved: false, updated: comment.at,
+            };
+            return { records: [{ op: "review_thread", thread }], result: thread };
+        });
+    }
+
+    reviewReply(id: string, body: string, author: string): ReviewThread {
+        const comment = { body: reviewText(body, "comment"), author: reviewText(author, "author", 200), at: now() };
+        return this.write((st) => {
+            const t = st.reviews.threads.get(id);
+            if (!t) throw new BoardError("not_found", `no review thread ${id}`);
+            return {
+                records: [{ op: "review_reply", id, comment, at: comment.at }],
+                result: { ...t, comments: [...t.comments, comment], updated: comment.at },
+            };
+        });
+    }
+
+    reviewResolve(id: string, resolved: boolean, author: string): ReviewThread {
+        if (typeof resolved !== "boolean") throw new BoardError("invalid", "resolved must be a boolean");
+        const by = reviewText(author, "author", 200);
+        return this.write((st) => {
+            const t = st.reviews.threads.get(id);
+            if (!t) throw new BoardError("not_found", `no review thread ${id}`);
+            const at = now();
+            return { records: [{ op: "review_resolve", id, resolved, author: by, at }], result: { ...t, resolved, updated: at } };
+        });
+    }
+
+    reviewDecide(ticket: string, target: ReviewTarget, decision: ReviewDecision["decision"], author: string): ReviewDecision {
+        const anchor = reviewTarget(target);
+        if (!["reviewed", "approved", "changes_requested"].includes(decision)) throw new BoardError("invalid", "unknown review decision");
+        const value: ReviewDecision = { ticket, target: anchor, decision, author: reviewText(author, "author", 200), at: now() };
+        return this.write((st) => {
+            if (st.items.get(ticket)?.kind !== "ticket") throw new BoardError("not_found", `no ticket ${ticket}`);
+            if (decision === "approved") {
+                if (anchor.kind !== "range" || anchor.path) throw new BoardError("invalid", "approve the whole review range");
+                if ([...st.reviews.threads.values()].some((t) => t.ticket === ticket && !t.resolved)) {
+                    throw new BoardError("invalid", "resolve open review threads before approving");
+                }
+            }
+            const last = st.reviews.decisions.filter((d) => d.ticket === ticket && d.author === author &&
+                reviewKey(d.target) === reviewKey(anchor) && d.target.path === anchor.path).pop();
+            return { records: last?.decision === decision ? [] : [{ op: "review_decision", decision: value }], result: value };
+        });
     }
 
     create(input: CreateInput): Item {

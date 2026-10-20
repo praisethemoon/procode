@@ -223,6 +223,12 @@ test("mcp: the tools create, move, comment, search and get by id", async () => {
     const list = await handle({ jsonrpc: "2.0", id: 1, method: "tools/list" }, { cwd: dir, author: "a" });
     const names = ((list as { result: { tools: { name: string }[] } }).result.tools).map((t) => t.name);
     assert.deepEqual(names, [
+        "board_review_comment",
+        "board_review_resolve",
+        "board_review_decide",
+        "board_review_list",
+        "board_review_get",
+        "board_review_scope",
         "board_list",
         "board_search",
         "board_get",

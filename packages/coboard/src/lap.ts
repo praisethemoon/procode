@@ -306,8 +306,8 @@ export interface LapDiff {
  * file before it is the one with those lines put back. `commit` is anything
  * `lap show` takes: an id ("L42"), or a hash or a prefix of at least 7 of its
  * hex digits, with or without "#". */
-export async function commitDiff(root: string, commit: string): Promise<LapDiff> {
-    const p = await run(root, ["show", commit, "--full-file"]);
+export async function commitDiff(root: string, commit: string, branch?: string): Promise<LapDiff> {
+    const p = await run(root, ["show", commit, "--full-file", ...(branch ? ["--branch", branch] : [])]);
     const op = String(p["op"]);
     const oldText = (p["old_text"] as string[]) ?? [];
     const newText = (p["new_text"] as string[]) ?? [];

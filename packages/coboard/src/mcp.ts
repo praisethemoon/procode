@@ -15,6 +15,8 @@ import * as path from "node:path";
 import * as readline from "node:readline";
 
 import { endTicketSession } from "./finish";
+import { reviewTools } from "./review-tools";
+import { ReviewError } from "./review";
 import { lapRoot, lapRun, ticketSessions, sessionCommits, sessionCommand } from "./lap";
 import { ARCHIVED_MODES, ArchivedMode, PRIORITIES, SIZES, TICKET_STATUSES } from "./model";
 import { search, view } from "./query";
@@ -28,6 +30,7 @@ Always refer to items by these ids. Descriptions and comments are Markdown; ment
 Ticket statuses: ${TICKET_STATUSES.join(", ")}. Sizes: ${SIZES.join(", ")}. Priorities: ${PRIORITIES.join(", ")}.
 When you work on a ticket, move it to "doing", and record your edits in a lap session linked to it: ${sessionCommand("T-<n>")}.
 board_sessions then shows the work done for a ticket.
+When asked to address review feedback, use board_review_list and board_review_get (include_diff true for original code), record fixes through Lap, and reply with board_review_comment. Resolve threads only explicitly; new edits do not resolve them. Review data references Lap hashes and never copies code. No tool starts or interrupts an agent.
 When the work is done, ticket_finish closes it in one step: it ends the session with its summary, comments, sets the status, and hands back the git command that commits exactly the session's files, for you to run.
 Finished work can be archived (board_archive) to keep lists short: an archived epic or milestone takes everything under it, lists and search leave archived items out unless asked (archived: "include" or "only"), board_get still reads them, and board_unarchive brings them back. Archive only what is finished or abandoned, and say why. Never delete.`;
 
@@ -133,6 +136,7 @@ const FIELD_KEYS = ["title", "description", "status", "size", "priority", "assig
 const FILTER_KEYS = ["kind", "status", "epic", "milestone", "assignee", "label", "archived"] as const;
 
 export const TOOLS: readonly Tool[] = [
+    ...reviewTools(writeBoard),
     {
         name: "board_list",
         description: "List board items (epics, milestones, tickets) as one-line summaries, optionally filtered. With no filter it lists everything.",
@@ -343,7 +347,7 @@ export async function handle(msg: Json, ctx: Ctx): Promise<Json | null> {
                 const result = await tool.call(args, ctx);
                 return reply({ content: [{ type: "text", text: JSON.stringify(result, null, 2) }] });
             } catch (e) {
-                const code = e instanceof BoardError ? e.code : "internal";
+                const code = e instanceof BoardError || e instanceof ReviewError ? e.code : "internal";
                 return reply({ content: [{ type: "text", text: `${code}: ${(e as Error).message}` }], isError: true });
             }
         }
