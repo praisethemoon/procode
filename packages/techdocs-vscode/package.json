@@ -42,9 +42,22 @@
     "commands": [
       { "command": "techdocs.open", "title": "Open Page…", "category": "techdocs", "icon": "$(preview)" },
       { "command": "techdocs.openSource", "title": "Open HTML Source", "category": "techdocs", "icon": "$(code)" },
+      { "command": "techdocs.copySelection", "title": "Copy Selected Text", "category": "techdocs" },
       { "command": "techdocs.delete", "title": "Delete", "category": "techdocs" },
       { "command": "techdocs.refresh", "title": "Refresh", "category": "techdocs", "icon": "$(refresh)" }
     ],
+    "keybindings": [
+      { "command": "techdocs.copySelection", "key": "ctrl+c", "mac": "cmd+c", "when": "activeWebviewPanelId == 'techdocs.view' && !inputFocus" }
+    ],
+    "configuration": {
+      "title": "techdocs",
+      "properties": {
+        "techdocs.pdfBrowserPath": {
+          "type": "string", "default": "", "scope": "machine",
+          "description": "Chrome, Edge or Chromium executable used for PDF export. Empty detects standard installation locations on the extension host."
+        }
+      }
+    },
     "menus": {
       "view/title": [
         { "command": "techdocs.refresh", "when": "view =~ /^techdocs\\.list/", "group": "navigation@1" }
@@ -55,6 +68,7 @@
         { "command": "techdocs.delete", "when": "webviewId =~ /^techdocs\\.list/ && webviewSection == 'page'", "group": "9_delete@1" }
       ],
       "commandPalette": [
+        { "command": "techdocs.copySelection", "when": "activeWebviewPanelId == 'techdocs.view'" },
         { "command": "techdocs.delete", "when": "false" }
       ]
     }

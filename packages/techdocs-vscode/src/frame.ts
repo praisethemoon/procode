@@ -40,14 +40,28 @@ export interface ThemeMessage {
 }
 
 /* Runs inside the frame. Only a message of exactly this shape is acted on, and
- * all it can do is replace one stylesheet's text and one attribute. */
+ * it can update theme/zoom; outgoing messages contain selected text only. */
 const BRIDGE = `(function () {
+  function selection() {
+    var el = document.activeElement;
+    var text = el && typeof el.selectionStart === "number"
+      ? el.value.slice(el.selectionStart, el.selectionEnd) : String(window.getSelection() || "");
+    parent.postMessage({ type: "bk-selection", text: text.slice(0, 1000000) }, "*");
+  }
+  document.addEventListener("selectionchange", selection);
+  document.addEventListener("select", selection, true);
+  document.addEventListener("keyup", selection, true);
   addEventListener("message", function (e) {
+    if (e.source !== parent) return;
     var m = e.data;
-    if (!m || m.type !== "bk-theme" || typeof m.css !== "string") return;
-    var s = document.getElementById("bk-theme");
-    if (s) s.textContent = m.css;
-    document.documentElement.setAttribute("data-vscode-theme-kind", String(m.kind || ""));
+    if (!m) return;
+    if (m.type === "bk-zoom" && Number.isFinite(m.level) && m.level >= 20 && m.level <= 400) {
+      document.documentElement.style.zoom = String(m.level / 100);
+    } else if (m.type === "bk-theme" && typeof m.css === "string") {
+      var s = document.getElementById("bk-theme");
+      if (s) s.textContent = m.css;
+      document.documentElement.setAttribute("data-vscode-theme-kind", String(m.kind || ""));
+    }
   });
 })();`;
 
@@ -73,6 +87,7 @@ export function frameHead(parts: FrameParts): string {
         `<style id="bk-tokens">${inert(parts.tokens, "style")}</style>`,
         `<style id="bk-theme">${THEME_SLOT}</style>`,
         `<style id="bk-defaults">${inert(parts.defaults, "style")}</style>`,
+        `<style>html, body, p, span, div, pre, code, td, th, li, h1, h2, h3, h4 { -webkit-user-select: text !important; user-select: text !important; }</style>`,
         `<script>${inert(BRIDGE, "script")}</script>`,
     ].join("\n");
 }

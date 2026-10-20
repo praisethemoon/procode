@@ -9,6 +9,7 @@
 
 import * as crypto from "node:crypto";
 import * as fs from "node:fs";
+import * as os from "node:os";
 import * as path from "node:path";
 import * as vscode from "vscode";
 
@@ -17,6 +18,7 @@ import { Techdocs, findTechdocs } from "techdocs";
 import { FrameParts, frameDocument } from "./frame";
 import { sortForList } from "./list";
 import type { ToHost, ToView } from "./protocol";
+import { findPdfBrowser, pdfDocument, renderPdf } from "./pdf-export";
 import { viewerHtml } from "./viewer";
 
 const panels = new Map<string, vscode.WebviewPanel>();
@@ -123,8 +125,40 @@ function open(ctx: vscode.ExtensionContext, id: string): void {
         retainContextWhenHidden: true,
     });
     panel.iconPath = new vscode.ThemeIcon("preview");
-    panel.webview.html = viewerHtml(title);
-    panel.webview.onDidReceiveMessage((m: { type?: string }) => {
+    panel.webview.html = viewerHtml(title, parts(ctx).tokens);
+    let exporting = false;
+    panel.webview.onDidReceiveMessage(async (m: { type?: string; text?: unknown; vars?: unknown }) => {
+        if (m?.type === "copySelection") {
+            try {
+                if (typeof m.text !== "string" || m.text.length > 1000000) throw new Error("Invalid text selection.");
+                await vscode.env.clipboard.writeText(m.text);
+                void panel.webview.postMessage({ type: "copyResult" });
+            } catch (e) { void panel.webview.postMessage({ type: "copyResult", error: (e as Error).message }); }
+            return;
+        }
+        if (m?.type === "exportPdf") {
+            if (exporting) return;
+            exporting = true;
+            try {
+                const browser = await findPdfBrowser(vscode.workspace.getConfiguration("techdocs").get<string>("pdfBrowserPath", ""));
+                const dest = await vscode.window.showSaveDialog({
+                    defaultUri: vscode.Uri.file(path.join(vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? os.homedir(), `${id}.pdf`)),
+                    filters: { PDF: ["pdf"] }, title: "Export techdocs to PDF",
+                });
+                if (!dest) { void panel.webview.postMessage({ type: "exportResult", canceled: true }); return; }
+                const vars = Object.fromEntries(Object.entries(m.vars && typeof m.vars === "object" ? m.vars : {}).filter(
+                    (entry): entry is [string, string] => typeof entry[1] === "string" && entry[1].length < 2000,
+                ));
+                const page = store()!.get(id);
+                const pdf = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: "Exporting techdocs PDF…" },
+                    () => renderPdf(browser, pdfDocument(page.html, parts(ctx), vars)));
+                await vscode.workspace.fs.writeFile(dest, pdf);
+                void panel.webview.postMessage({ type: "exportResult" });
+            } catch (e) {
+                void panel.webview.postMessage({ type: "exportResult", error: (e as Error).message });
+            } finally { exporting = false; }
+            return;
+        }
         if (m?.type !== "ready") return;
         /* A new tab is focused before its page loads, which leaves keyboard
          * shortcuts dead until it is left and come back to; focusing it again
@@ -206,6 +240,9 @@ export function activate(ctx: vscode.ExtensionContext): void {
         vscode.commands.registerCommand("techdocs.delete", async (arg?: unknown) => {
             const id = idOf(arg);
             if (id) await remove(id);
+        }),
+        vscode.commands.registerCommand("techdocs.copySelection", () => {
+            for (const panel of panels.values()) if (panel.active) void panel.webview.postMessage({ type: "copySelection" });
         }),
         vscode.commands.registerCommand("techdocs.refresh", () => changed()),
     );
