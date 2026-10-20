@@ -1028,3 +1028,29 @@ body {
     font-size: 12px;
     color: var(--bk-color-foreground-muted);
 }
+
+/* Review layout consumes the same semantic tokens as its Baukasten controls. */
+.cb-review { color: var(--bk-color-foreground); font-family: var(--bk-font-family-sans); }
+.cb-review .cb-muted { color: var(--bk-color-foreground-muted); }
+.cb-review-toolbar, .cb-review-filehead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--bk-gap-sm); padding: var(--bk-padding-md); }
+.cb-review-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 3fr); gap: var(--bk-gap-lg); }
+.cb-review-nav { display: flex; flex-direction: column; gap: var(--bk-gap-xs); align-items: stretch; }
+.cb-review-choice { white-space: normal; overflow-wrap: anywhere; text-align: start; }
+.cb-review-content, .cb-review-code { min-width: 0; }
+.cb-review-file { margin-bottom: var(--bk-spacing-6); border: var(--bk-border-width-1) solid var(--bk-color-border); border-radius: var(--bk-radius-sm); }
+.cb-review-filehead { background: var(--bk-color-background-secondary); overflow-wrap: anywhere; }
+.cb-review-change { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.cb-review-code, .cb-review-behaviors { padding: var(--bk-padding-md); min-width: 0; }
+.cb-review-behaviors { border-left: var(--bk-border-width-1) solid var(--bk-color-border); }
+.cb-review-behavior { padding: var(--bk-padding-sm); overflow-wrap: anywhere; }
+.cb-review-behavior + .cb-review-behavior { border-top: var(--bk-border-width-1) solid var(--bk-color-divider); }
+.cb-review .cb-diff { margin: 0; padding: var(--bk-padding-xs); border: 0; font: var(--bk-font-size-sm)/var(--bk-line-height-relaxed) var(--bk-font-family-mono); }
+.cb-review .cb-diff > div { white-space: pre-wrap; overflow-wrap: anywhere; padding: 0 var(--bk-spacing-1); }
+.cb-review summary { cursor: pointer; padding: var(--bk-padding-sm); }
+@media (max-width: 850px) {
+    .cb-review-change { grid-template-columns: minmax(0, 1fr); }
+    .cb-review-behaviors { grid-row: 1; border-left: 0; border-bottom: var(--bk-border-width-1) solid var(--bk-color-border); }
+}
+@media (max-width: 600px) {
+    .cb-review-layout { grid-template-columns: minmax(0, 1fr); }
+}

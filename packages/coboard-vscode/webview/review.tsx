@@ -5,11 +5,12 @@
  * line per step for its behavior — each step opening as the same
  * diff-with-comment a ticket's commit list opens. */
 
-import { Icon } from "baukasten-ui/core";
+import { Button, Icon } from "baukasten-ui/core";
 import { useState } from "react";
 
-import type { LapReview, LapReviewFile, LapReviewStep } from "coboard/lap";
+import type { LapReview, LapReviewStep } from "coboard/lap";
 import { splitPath } from "../src/commits";
+import { filesForIntent, reviewFiles, reviewIntents, type ReviewFile } from "../src/review";
 import { TimelineItem, gapLabel, linesOf, timeline } from "../src/timeline";
 import { CommitLine, CommitText, IdLink, SessionSummary } from "./parts";
 import { send } from "./rpc";
@@ -35,21 +36,36 @@ function Diff(props: { text: string }): JSX.Element {
     );
 }
 
-function FileRow(props: { f: LapReviewFile }): JSX.Element {
-    const [open, setOpen] = useState(false);
+function FileRow(props: { f: ReviewFile; purpose: string }): JSX.Element {
     const f = props.f;
     return (
-        <li className="cb-review-file">
-            <div className="cb-session" onClick={() => setOpen(!open)}>
-                <Icon name={open ? "chevron-down" : "chevron-right"} />
+        <section className="cb-review-file">
+            <header className="cb-review-filehead">
                 <code>{f.path}</code>
-                {f.deleted ? <span className="cb-label">deleted</span> : null}
+                {f.net?.deleted ? <span className="cb-label">deleted</span> : null}
                 <span className="cb-review-stat">
-                    <span className="cb-plus">+{f.added}</span> <span className="cb-minus">−{f.removed}</span>
+                    +{f.net?.added ?? 0} −{f.net?.removed ?? 0}
                 </span>
+            </header>
+            <div className="cb-review-change">
+                <div className="cb-review-code">
+                    <p className="cb-muted">Net change over the whole session</p>
+                    {f.net ? <Diff text={f.net.diff} /> : <p>No net change remains; the recorded edits are still shown.</p>}
+                </div>
+                <aside className="cb-review-behaviors" aria-label={`Behaviors for ${f.path}`}>
+                    <h3>What each edit does</h3>
+                    {f.steps.map((s) => (
+                        <div className="cb-review-behavior" key={s.hash}>
+                            <p className="cb-muted">Intent: <CommitText text={s.intent} /></p>
+                            <p><CommitText text={s.behavior} /></p>
+                            <Button variant="link" size="sm" onClick={() => send({ type: "showEdit", commit: s.hash, sessionMsg: props.purpose })}>
+                                <Icon name="diff" /> {s.id} · {s.hash.slice(0, 7)}
+                            </Button>
+                        </div>
+                    ))}
+                </aside>
             </div>
-            {open ? <Diff text={f.diff} /> : null}
-        </li>
+        </section>
     );
 }
 
@@ -106,6 +122,8 @@ export function Review(props: {
     stops?: readonly { readonly file: string; readonly at: string }[];
 }): JSX.Element {
     const r = props.review;
+    const [mode, setMode] = useState<"files" | "intents">("files");
+    const [selected, setSelected] = useState("");
     if (r === null) {
         return (
             <article>
@@ -116,8 +134,12 @@ export function Review(props: {
     }
     const added = r.files.reduce((n, f) => n + f.added, 0);
     const removed = r.files.reduce((n, f) => n + f.removed, 0);
+    const files = reviewFiles(r);
+    const choices = mode === "files" ? files.map((f) => f.path) : reviewIntents(r);
+    const at = choices.includes(selected) ? selected : choices[0] ?? "";
+    const visible = mode === "files" ? files.filter((f) => f.path === at) : filesForIntent(files, at);
     return (
-        <article>
+        <article className="cb-review">
             <header className="cb-header">
                 <div className="cb-trail">
                     {props.ticket ? (
@@ -146,18 +168,25 @@ export function Review(props: {
                 </section>
             ) : null}
 
-            <section className="cb-section">
-                <h3>What changed</h3>
-                {r.files.length === 0 ? (
-                    <p className="cb-muted">No net change: every edit in this session was undone within it.</p>
-                ) : (
-                    <ul className="cb-sessions">
-                        {r.files.map((f) => (
-                            <FileRow key={f.path} f={f} />
-                        ))}
-                    </ul>
-                )}
-            </section>
+            <div className="cb-review-toolbar" role="group" aria-label="Review navigation">
+                <Button variant={mode === "files" ? "primary" : "secondary"} aria-pressed={mode === "files"} onClick={() => setMode("files")}>Files first</Button>
+                <Button variant={mode === "intents" ? "primary" : "secondary"} aria-pressed={mode === "intents"} onClick={() => setMode("intents")}>Intent first</Button>
+            </div>
+            <div className="cb-review-layout">
+                <nav className="cb-review-nav" aria-label={mode === "files" ? "Changed files" : "Recorded intents"}>
+                    {choices.map((choice) => (
+                        <Button key={choice} variant={choice === at ? "secondary" : "ghost"} width="block"
+                            aria-pressed={choice === at} onClick={() => setSelected(choice)}>
+                            <span className="cb-review-choice">{choice || "No intent recorded"}</span>
+                        </Button>
+                    ))}
+                </nav>
+                <div className="cb-review-content">
+                    {mode === "intents" && <><h3><CommitText text={at} /></h3><p className="cb-muted">Complete net diffs for affected files. Other contributing intents remain visible beside their behaviors.</p></>}
+                    {visible.map((f) => <FileRow key={f.path} f={f} purpose={r.purpose} />)}
+                    {files.length === 0 && <p>No recorded edits in this session.</p>}
+                </div>
+            </div>
 
             {props.stops && props.stops.length > 0 ? (
                 <section className="cb-section">
@@ -187,8 +216,8 @@ export function Review(props: {
                 </section>
             ) : null}
 
-            <section className="cb-section">
-                <h3>How it got there</h3>
+            <details className="cb-section">
+                <summary>Chronological edit history</summary>
                 <ol className="cb-tl">
                     {timeline(r.trajectory).map((item, i) =>
                         item.kind === "node" ? (
@@ -204,7 +233,7 @@ export function Review(props: {
                         ),
                     )}
                 </ol>
-            </section>
+            </details>
         </article>
     );
 }
