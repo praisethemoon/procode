@@ -60,12 +60,12 @@ function Original(props: { original: ResolvedReview; target: ReviewTarget }): JS
         const added = e.after.split("\n").slice(e.newStart - 1, e.newStart - 1 + e.newLines).map((l) => `    + ${l}`);
         return <section aria-label="Original edit">
             <p>{e.intent}</p><p>{e.behavior}</p>
-            <Diff text={[`    @@ -${e.oldStart},${e.oldLines} +${e.newStart},${e.newLines} @@`, ...removed, ...added].join("\n")} selected={props.target} />
+            <Diff path={e.file} text={[`    @@ -${e.oldStart},${e.oldLines} +${e.newStart},${e.newLines} @@`, ...removed, ...added].join("\n")} selected={props.target} />
         </section>;
     }
     const files = r.review?.files.filter((f) => !props.target.path || f.path === props.target.path) ?? [];
     return <section aria-label="Original range">
-        {files.map((f) => <div key={f.path}><h4>{f.path}</h4><Diff text={f.diff} selected={props.target} /></div>)}
+        {files.map((f) => <div key={f.path}><h4>{f.path}</h4><Diff text={f.diff} path={f.path} selected={props.target} /></div>)}
         {!files.length && <p>No net change remained in this original range.</p>}
     </section>;
 }

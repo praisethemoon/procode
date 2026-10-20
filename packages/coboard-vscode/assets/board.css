@@ -1080,4 +1080,8 @@ body {
 .cb-review .cb-diff-text { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; flex: 1; }
 .cb-review .cb-diff-number { flex-shrink: 0; min-width: var(--bk-size-xl); text-align: end; font: inherit; color: var(--bk-color-foreground-muted); }
 .cb-review .cb-diff-selected { outline: var(--bk-border-width-1) solid var(--bk-color-border-focus); outline-offset: calc(-1 * var(--bk-border-width-1)); }
+.cb-syntax-comment { color: var(--bk-color-foreground-muted); font-style: italic; }
+.cb-syntax-keyword { color: color-mix(in srgb, var(--bk-color-link) 80%, var(--bk-color-foreground)); font-weight: var(--bk-font-weight-medium); }
+.cb-syntax-string { color: color-mix(in srgb, var(--bk-color-success) 70%, var(--bk-color-foreground)); }
+.cb-syntax-number { color: color-mix(in srgb, var(--bk-color-info) 70%, var(--bk-color-foreground)); }
 .cb-review button:focus-visible, .cb-review summary:focus-visible { outline: var(--bk-border-width-2) solid var(--bk-color-border-focus); outline-offset: var(--bk-spacing-0-5); }

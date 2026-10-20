@@ -53,7 +53,7 @@ function FileRow(props: { f: ReviewFile; purpose: string; scope: ReviewTarget | 
                 <div className="cb-review-code">
                     <p className="cb-muted">Net change over the whole session</p>
                     {scope && <p className="cb-muted">Select a line number to comment. Shift-click another on the same side to select a range.</p>}
-                    {f.net ? <Diff text={f.net.diff} selected={comment} onLine={scope ? selectLine : undefined} /> : <p>No net change remains; the recorded edits are still shown.</p>}
+                    {f.net ? <Diff text={f.net.diff} path={f.path} selected={comment} onLine={scope ? selectLine : undefined} /> : <p>No net change remains; the recorded edits are still shown.</p>}
                 </div>
                 <aside className="cb-review-behaviors" aria-label={`Behaviors for ${f.path}`}>
                     <h3>What each edit does</h3>
