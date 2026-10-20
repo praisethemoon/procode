@@ -229,6 +229,9 @@ export interface LapReviewStep extends LapMessage {
     readonly user: string;
     readonly file: string;
     readonly op: string;
+    /* Present in rr JSON; older providers may omit the original extent. */
+    readonly old_start?: number;
+    readonly old_lines?: number;
     readonly new_start: number;
     readonly new_lines: number;
     /* adopted by lap merge: the original branch commit's hash */

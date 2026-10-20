@@ -4,6 +4,8 @@ import type { ReviewTarget } from "coboard/review";
 export interface DiffProps {
     text: string;
     path: string;
+    /** Paired region headings already separate these blocks. */
+    hideLeadingSeparator?: boolean;
     selected?: ReviewTarget | null;
     onLine?: (side: "before" | "after", line: number, extend: boolean) => void;
 }

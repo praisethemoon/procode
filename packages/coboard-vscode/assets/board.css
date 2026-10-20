@@ -1060,6 +1060,7 @@ body {
 .cb-review-filehead { background: var(--bk-color-background-secondary); overflow-wrap: anywhere; }
 .cb-review-hint { margin: 0; padding: var(--bk-padding-md); border-bottom: var(--bk-border-width-1) solid var(--bk-color-divider); font-size: var(--bk-font-size-sm); }
 .cb-review-change { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "code-title intent-title" "code behaviors"; }
+.cb-review-change + .cb-review-change { border-top: var(--bk-border-width-1) solid var(--bk-color-divider); }
 .cb-review .cb-review-column-title { margin: 0; padding: var(--bk-padding-md); font-size: var(--bk-font-size-base); line-height: var(--bk-line-height-normal); }
 .cb-review-code-title { grid-area: code-title; }
 .cb-review-intent-title { grid-area: intent-title; border-left: var(--bk-border-width-1) solid var(--bk-color-border); }

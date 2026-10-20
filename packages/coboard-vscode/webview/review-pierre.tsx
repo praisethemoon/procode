@@ -21,7 +21,8 @@ export default function PierreDiff(props: DiffProps): JSX.Element {
         <FileDiff fileDiff={fileDiff} selectedLines={selectedLines} options={{
             theme: "baukasten", themeType: "light", preferredHighlighter: "shiki-js",
             diffStyle: "unified", overflow: "wrap", disableFileHeader: true,
-            hunkSeparators: "line-info", lineDiffType: "word", unsafeCSS: reviewDiffCSS,
+            hunkSeparators: "line-info", lineDiffType: "word",
+            unsafeCSS: reviewDiffCSS + (props.hideLeadingSeparator ? "\n[data-separator-first] { display: none; }" : ""),
             tokenizeMaxLength: 250000, tokenizeMaxLineLength: 2000,
             lineHoverHighlight: props.onLine ? "number" : "disabled",
             onLineNumberClick: props.onLine ? ({ lineType, lineNumber, event }) => {

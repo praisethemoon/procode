@@ -13,6 +13,7 @@ import { reviewKey, type ReviewDecision, type ReviewTarget, type ReviewThread } 
 import type { ToView } from "../src/protocol";
 import { splitPath } from "../src/commits";
 import { decisionFor, fileTarget, filesForIntent, reviewFiles, reviewIntents, type ReviewFile } from "../src/review";
+import { reviewRows } from "../src/review-rows";
 import { TimelineItem, gapLabel, linesOf, timeline } from "../src/timeline";
 import { CommitLine, CommitText, IdLink, SessionSummary } from "./parts";
 import { send } from "./rpc";
@@ -50,14 +51,15 @@ function FileRow(props: { f: ReviewFile; purpose: string; scope: ReviewTarget | 
                 </>}
             </header>
             {scope && <p className="cb-review-hint cb-muted">Select a line number to comment. Shift-click another on the same side to select a range.</p>}
-            <div className="cb-review-change">
-                <h3 className="cb-review-column-title cb-review-code-title">Net change over the whole session</h3>
-                <h3 className="cb-review-column-title cb-review-intent-title">What each edit does</h3>
+            {reviewRows(f).map((row, index) => <div className="cb-review-change" key={index}>
+                <h3 className="cb-review-column-title cb-review-code-title">{row.diff ? `Change ${index + 1} · net diff` : "Earlier edits"}</h3>
+                <h3 className="cb-review-column-title cb-review-intent-title">Recorded edits in this region</h3>
                 <div className="cb-review-code">
-                    {f.net ? <Diff text={f.net.diff} path={f.path} selected={comment} onLine={scope ? selectLine : undefined} /> : <p>No net change remains; the recorded edits are still shown.</p>}
+                    {row.diff ? <Diff text={row.diff} path={f.path} hideLeadingSeparator selected={comment} onLine={scope ? selectLine : undefined} /> : <p>No matching net change remains; these edits are retained for review.</p>}
                 </div>
                 <aside className="cb-review-behaviors" aria-label={`Behaviors for ${f.path}`}>
-                    {f.steps.map((s) => (
+                    {row.steps.length === 0 && <p className="cb-muted">No recorded edit could be matched to this region.</p>}
+                    {row.steps.map((s) => (
                         <div className="cb-review-behavior" key={s.hash}>
                             <p className="cb-muted">Intent: <CommitText text={s.intent} /></p>
                             <p><CommitText text={s.behavior} /></p>
@@ -70,7 +72,7 @@ function FileRow(props: { f: ReviewFile; purpose: string; scope: ReviewTarget | 
                         </div>
                     ))}
                 </aside>
-            </div>
+            </div>)}
             {comment && <Composer target={comment} onDone={() => setComment(null)} onCancel={() => setComment(null)} />}
             {props.threads.filter((t) => t.target.path === f.path).map((t) => <Thread key={t.id} thread={t} current={!!scope && (
                 t.target.kind === "edit" ? t.target.to === scope.to :
