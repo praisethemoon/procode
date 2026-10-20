@@ -44,6 +44,7 @@ export type ToView =
           readonly stops?: readonly { readonly file: string; readonly at: string }[];
       }
     | { readonly type: "reviewResult"; readonly request: string; readonly error?: string }
+    | { readonly type: "reviewEdit"; readonly request: string; readonly diff?: string; readonly error?: string }
     | { readonly type: "reviewOriginal"; readonly thread: string; readonly original: ResolvedReview }
     | { readonly type: "error"; readonly message: string };
 
@@ -60,6 +61,7 @@ export type Fields = {
 export type ToHost =
     | { readonly type: "ready" }
     | { readonly type: "reviewRefresh" }
+    | { readonly type: "reviewEdit"; readonly request: string; readonly hash: string }
     | { readonly type: "reviewAction"; readonly request: string; readonly action: ReviewAction }
     | { readonly type: "reviewOriginal"; readonly thread: string }
     | { readonly type: "reviewHandoff" }

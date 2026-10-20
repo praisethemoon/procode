@@ -31,6 +31,7 @@ import type { ViewMode } from "./kanban";
 import { BESIDE, diffColumn } from "./placement";
 import { sessionKey } from "./protocol";
 import type { Choices, SidebarToHost, SidebarToView, ToHost, ToView } from "./protocol";
+import { readReviewEdit } from "./review-edit";
 import { actOnReview, readReview, threadForReview } from "./review-service";
 
 let board: Board | null = null;
@@ -271,6 +272,7 @@ interface ReviewOf {
     readonly stops?: readonly { readonly file: string; readonly at: string }[];
 }
 const reviews = new Map<string, ReviewOf>();
+const reviewSnapshots = new WeakMap<vscode.WebviewPanel, NonNullable<Awaited<ReturnType<typeof readReview>>["review"]>>();
 const reviewReads = new WeakMap<vscode.WebviewPanel, number>();
 
 async function pushReview(key: string, panel: vscode.WebviewPanel): Promise<void> {
@@ -282,6 +284,8 @@ async function pushReview(key: string, panel: vscode.WebviewPanel): Promise<void
         syncLapPath();
         const data = await readReview(b, of);
         if (!places.has(panel) || reviewReads.get(panel) !== sequence) return;
+        if (data.review) reviewSnapshots.set(panel, data.review);
+        else reviewSnapshots.delete(panel);
         const msg: ToView = { type: "review", ...of, ...data };
         void panel.webview.postMessage(msg);
     } catch (e) {
@@ -399,6 +403,19 @@ async function onMessage(ctx: vscode.ExtensionContext, tree: Sidebar, panel: vsc
             case "reviewRefresh":
                 if (id.startsWith(REVIEW)) await pushReview(id, panel);
                 return;
+            case "reviewEdit": {
+                try {
+                    const of = reviews.get(id), review = reviewSnapshots.get(panel);
+                    if (!of || !review) throw new Error("Refresh the session review before loading edits.");
+                    syncLapPath();
+                    const diff = await readReviewEdit(requireBoard().root, review, m.hash, of.branch);
+                    if (!places.has(panel)) return;
+                    void panel.webview.postMessage({ type: "reviewEdit", request: m.request, diff } satisfies ToView);
+                } catch (e) {
+                    void panel.webview.postMessage({ type: "reviewEdit", request: m.request, error: (e as Error).message } satisfies ToView);
+                }
+                return;
+            }
             case "reviewAction": {
                 try {
                     const of = reviews.get(id);
