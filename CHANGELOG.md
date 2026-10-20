@@ -11,6 +11,7 @@
 - Comments and decisions store small references in the existing `.coboard/log.jsonl`, without copied source, diffs, snapshots, or new folders. Original changes are reconstructed from Lap; unavailable history is reported explicitly.
 - Seven new MCP tools let agents read review scopes and threads, comment, reply, resolve or reopen concerns, and record decisions. The explicit submission tool validates the current linked session before changing ticket status; the existing decision tool remains status-neutral. **Copy agent handoff** prepares an instruction to paste into an agent; leaving a comment never starts an agent automatically.
 - Open reviews refresh as the board and Lap change, including reviews using a shared board outside the workspace.
+- Ticket details now show the current review status, latest whole-session decision and outstanding feedback, with resolved discussion and earlier decisions available on expansion.
 
 ## 0.3.0 — 2026-10-15
 

@@ -106,7 +106,7 @@ function App(props: { id: string }): JSX.Element {
             ) : v.kind === "milestone" ? (
                 <Milestone v={v} choices={choices} mode={data.mode} />
             ) : (
-                <Ticket v={v} choices={choices} sessions={sessions} commits={commits} />
+                <Ticket v={v} review={data.review} choices={choices} sessions={sessions} commits={commits} />
             )}
         </main>
     );

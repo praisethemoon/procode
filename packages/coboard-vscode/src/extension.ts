@@ -233,7 +233,9 @@ function push(id: string, panel: vscode.WebviewPanel, all: Item[] = items()): vo
     // The id alone: the page's header carries the title, and a tab strip of
     // full titles leaves no room for anything else.
     panel.title = v ? id : `${id} (deleted)`;
-    const msg: ToView = { type: "data", id, view: v, choices: choices(all), mode: viewMode };
+    const b = currentBoard();
+    const review = v?.kind === "ticket" && b ? { threads: b.reviewThreads(v.ticket.id), decisions: b.reviewDecisions(v.ticket.id) } : undefined;
+    const msg: ToView = { type: "data", id, view: v, choices: choices(all), mode: viewMode, review };
     void panel.webview.postMessage(msg);
 }
 

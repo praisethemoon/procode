@@ -17,6 +17,11 @@ export interface Sessions {
     readonly error?: string;
 }
 
+export interface TicketReviewData {
+    readonly threads: readonly ReviewThread[];
+    readonly decisions: readonly ReviewDecision[];
+}
+
 export type ReviewAction =
     | { readonly kind: "comment"; readonly target: ReviewTarget; readonly body: string }
     | { readonly kind: "reply"; readonly thread: string; readonly body: string }
@@ -25,7 +30,7 @@ export type ReviewAction =
     | { readonly kind: "submit"; readonly target: ReviewTarget; readonly decision: "approved" | "changes_requested"; readonly body?: string };
 
 export type ToView =
-    | { readonly type: "data"; readonly view: View | null; readonly id: string; readonly choices: Choices; readonly mode: ViewMode }
+    | { readonly type: "data"; readonly view: View | null; readonly id: string; readonly choices: Choices; readonly mode: ViewMode; readonly review?: TicketReviewData }
     | { readonly type: "sessions"; readonly ticket: string; readonly sessions: Sessions }
     /* session: the session's key, sessionKey below */
     | { readonly type: "commits"; readonly session: string; readonly commits: readonly LapCommit[]; readonly error?: string }

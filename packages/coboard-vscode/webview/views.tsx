@@ -10,9 +10,10 @@ import type { EpicView, MilestoneView, Summary, TicketView } from "coboard/query
 import { CommitGroup, groupCommits, splitPath } from "../src/commits";
 import { ViewMode, columns, moves } from "../src/kanban";
 import { sessionKey } from "../src/protocol";
-import type { Choices, Fields, Sessions } from "../src/protocol";
+import type { Choices, Fields, Sessions, TicketReviewData } from "../src/protocol";
 import { CommitLine, CommitText, Description, IdLink, InlineText, Markdown, Pick, Progress, QuickAdd, SessionSummary, StatusBadge } from "./parts";
 import { open, opener, send } from "./rpc";
+import { TicketReview } from "./ticket-review";
 
 const opts = (xs: readonly string[]) => xs.map((x) => ({ value: x, label: x.replaceAll("_", " ") }));
 
@@ -351,7 +352,7 @@ function SessionsSection(props: { ticket: string; sessions: Sessions | null; com
     const [openRows, setOpen] = useState<Record<string, boolean>>({});
     const s = props.sessions;
     return (
-        <section className="cb-section">
+        <section className="cb-section" id="ticket-work" tabIndex={-1}>
             <div className="cb-section-head">
                 <h3>Work (lap sessions)</h3>
                 <Button size="sm" variant="secondary" onClick={() => send({ type: "startSession", ticket: props.ticket })}>
@@ -485,6 +486,7 @@ function Comments(props: { ticket: TicketView["ticket"] }): JSX.Element {
 
 export function Ticket(props: {
     v: TicketView;
+    review?: TicketReviewData;
     choices: Choices;
     sessions: Sessions | null;
     commits: Record<string, readonly LapCommit[] | string>;
@@ -535,6 +537,7 @@ export function Ticket(props: {
                 </label>
             </div>
             <Description value={t.description} onSave={(description) => update(t.id, { description })} />
+            <TicketReview status={t.status} data={props.review} />
             <Comments ticket={t} />
             <SessionsSection ticket={t.id} sessions={props.sessions} commits={props.commits} />
         </article>
