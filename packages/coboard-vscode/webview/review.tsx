@@ -49,14 +49,14 @@ function FileRow(props: { f: ReviewFile; purpose: string; scope: ReviewTarget | 
                     <Button variant="link" size="sm" onClick={() => setComment(scope)}>Comment on file</Button>
                 </>}
             </header>
+            {scope && <p className="cb-review-hint cb-muted">Select a line number to comment. Shift-click another on the same side to select a range.</p>}
             <div className="cb-review-change">
+                <h3 className="cb-review-column-title cb-review-code-title">Net change over the whole session</h3>
+                <h3 className="cb-review-column-title cb-review-intent-title">What each edit does</h3>
                 <div className="cb-review-code">
-                    <p className="cb-muted">Net change over the whole session</p>
-                    {scope && <p className="cb-muted">Select a line number to comment. Shift-click another on the same side to select a range.</p>}
                     {f.net ? <Diff text={f.net.diff} path={f.path} selected={comment} onLine={scope ? selectLine : undefined} /> : <p>No net change remains; the recorded edits are still shown.</p>}
                 </div>
                 <aside className="cb-review-behaviors" aria-label={`Behaviors for ${f.path}`}>
-                    <h3>What each edit does</h3>
                     {f.steps.map((s) => (
                         <div className="cb-review-behavior" key={s.hash}>
                             <p className="cb-muted">Intent: <CommitText text={s.intent} /></p>
@@ -171,11 +171,23 @@ export function Review(props: Omit<Extract<ToView, { type: "review" }>, "type">)
                 </section>
             ) : null}
 
-            <div className="cb-review-toolbar" role="group" aria-label="Review navigation">
-                <Button variant={mode === "files" ? "primary" : "secondary"} aria-pressed={mode === "files"} onClick={() => setMode("files")}>Files first</Button>
-                <Button variant={mode === "intents" ? "primary" : "secondary"} aria-pressed={mode === "intents"} onClick={() => setMode("intents")}>Intent first</Button>
-                <Button variant="ghost" onClick={() => send({ type: "reviewRefresh" })}><Icon name="refresh" /> Refresh</Button>
-                <span className="cb-muted">{props.threads.filter((t) => !t.resolved).length} open threads on {props.ticket ?? "this review"}</span>
+            <div className="cb-review-toolbar cb-review-controls" role="toolbar" aria-label="Review navigation" onKeyDown={(e) => {
+                if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
+                const buttons = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>("button"));
+                const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
+                if (index < 0) return;
+                e.preventDefault();
+                const next = e.key === "Home" ? 0 : e.key === "End" ? buttons.length - 1 :
+                    (index + (e.key === "ArrowRight" ? 1 : -1) + buttons.length) % buttons.length;
+                buttons[next].focus();
+            }}>
+                <div className="cb-review-mode" role="group" aria-label="Group changes by">
+                    <Button variant="ghost" size="sm" aria-pressed={mode === "files"} onClick={() => setMode("files")}><Icon name="files" /> Files first</Button>
+                    <Button variant="ghost" size="sm" aria-pressed={mode === "intents"} onClick={() => setMode("intents")}><Icon name="lightbulb" /> Intent first</Button>
+                </div>
+                <span className="cb-review-control-divider" aria-hidden="true" />
+                <Button variant="ghost" size="sm" onClick={() => send({ type: "reviewRefresh" })}><Icon name="refresh" /> Refresh</Button>
+                <span className="cb-review-thread-count cb-muted"><Icon name="comment-discussion" /> {props.threads.filter((t) => !t.resolved).length} open threads on {props.ticket ?? "this review"}</span>
             </div>
             {props.ticket && props.target && <DecisionBar target={props.target} decisions={props.decisions} openThreads={props.threads.filter((t) => !t.resolved).length} />}
             <div className="cb-review-layout">

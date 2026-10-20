@@ -43,6 +43,7 @@ export const reviewDiffCSS = `
     --diffs-font-size: var(--bk-font-size-sm);
     --diffs-line-height: var(--bk-line-height-relaxed);
 }
+[data-code] { padding-top: var(--bk-spacing-0); }
 [data-column-number][role="button"] { cursor: pointer; }
 [data-column-number]:focus-visible {
     outline: var(--bk-border-width-2) solid var(--bk-color-border-focus);
