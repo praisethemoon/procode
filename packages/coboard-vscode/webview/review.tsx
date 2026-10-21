@@ -84,7 +84,7 @@ function FileRow(props: { presentation: Presentation; intent?: string; f: Review
                 const onLine = target ? (side: "before" | "after", line: number, extend: boolean) => selectLine(target, linePlace, side, line, extend) : undefined;
                 return <div className="cb-review-change" key={row.edit?.hash ?? index}>
                 <h3 className="cb-review-column-title cb-review-code-title">{row.edit ? `${row.edit.id} · individual edit` : row.diff ? `Change ${index + 1} · net diff` : "Earlier edits"}</h3>
-                <h3 className="cb-review-column-title cb-review-intent-title">{row.edit ? "What this edit does" : "Recorded edits in this region"}</h3>
+                {!row.edit && <h3 className="cb-review-column-title cb-review-intent-title">Recorded edits in this region</h3>}
                 <div className="cb-review-code">
                     {row.edit ? <EditDiff hash={row.edit.hash} path={f.path} hideLeadingSeparator selected={selected} onLine={onLine} /> :
                     row.diff ? <Diff text={row.diff} path={f.path} hideLeadingSeparator selected={selected} onLine={onLine} /> : <p>No matching net change remains; these edits are retained for review.</p>}
