@@ -1058,6 +1058,7 @@ body {
 .cb-review-nav-meta, .cb-review-nav-count { display: inline-flex; align-items: center; gap: var(--bk-gap-xs); }
 .cb-review-nav-count { color: var(--bk-color-foreground-muted); font-size: var(--bk-font-size-xs); }
 .cb-review-content, .cb-review-code { min-width: 0; }
+.cb-review-content { min-height: calc(100dvh - var(--bk-spacing-4)); scroll-margin-top: var(--bk-spacing-4); }
 .cb-review-file { margin-bottom: var(--bk-spacing-6); border: var(--bk-border-width-1) solid var(--bk-color-border); border-radius: var(--bk-radius-sm); }
 .cb-review-filehead { background: var(--bk-color-background-secondary); overflow-wrap: anywhere; }
 .cb-review-file-feedback { border-top: var(--bk-border-width-1) solid var(--bk-color-divider); padding: var(--bk-padding-md); }
@@ -1079,8 +1080,15 @@ body {
 .cb-review-pierre diffs-container { display: block; }
 .cb-review-diff-fallback { white-space: pre-wrap; overflow-wrap: anywhere; font: var(--bk-font-size-sm)/var(--bk-line-height-relaxed) var(--bk-font-family-mono); }
 .cb-review summary { cursor: pointer; padding: var(--bk-padding-sm); }
+.cb-review-edit + .cb-review-edit { border-top: var(--bk-border-width-1) solid var(--bk-color-divider); }
+.cb-review-edit > summary { display: flex; align-items: center; gap: var(--bk-gap-sm); padding: var(--bk-padding-md); font-weight: var(--bk-font-weight-semibold); list-style: none; }
+.cb-review-edit > summary::-webkit-details-marker { display: none; }
+.cb-review-edit > summary:focus-visible { outline: var(--bk-border-width-1) solid var(--bk-color-border-focus); outline-offset: calc(-1 * var(--bk-border-width-1)); }
+.cb-review-edit[open] > summary > .codicon { transform: rotate(90deg); }
+.cb-review-edit-content { grid-template-areas: "code behaviors"; }
 @media (max-width: 850px) {
     .cb-review-change { grid-template-columns: minmax(0, 1fr); grid-template-areas: "intent-title" "behaviors" "code-title" "code"; }
+    .cb-review-edit-content { grid-template-areas: "behaviors" "code"; }
     .cb-review-intent-title { border-left: 0; }
     .cb-review-behaviors { border-left: 0; border-bottom: var(--bk-border-width-1) solid var(--bk-color-border); }
 }

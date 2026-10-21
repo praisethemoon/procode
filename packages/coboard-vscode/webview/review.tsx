@@ -6,7 +6,7 @@
  * diff-with-comment a ticket's commit list opens. */
 
 import { Button, Icon } from "baukasten-ui/core";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import type { LapReviewStep } from "coboard/lap";
 import { reviewKey, type ReviewDecision, type ReviewTarget, type ReviewThread } from "coboard/review";
@@ -26,6 +26,18 @@ function when(iso: string): string {
 }
 
 type Presentation = "individual" | "combined";
+
+function ChangeRow(props: { individual: boolean; title: string; children: ReactNode }): JSX.Element {
+    if (props.individual) return <details className="cb-review-edit" open>
+        <summary><Icon name="chevron-right" /><span>{props.title}</span></summary>
+        <div className="cb-review-change cb-review-edit-content">{props.children}</div>
+    </details>;
+    return <div className="cb-review-change">
+        <h3 className="cb-review-column-title cb-review-code-title">{props.title}</h3>
+        <h3 className="cb-review-column-title cb-review-intent-title">Recorded edits in this region</h3>
+        {props.children}
+    </div>;
+}
 
 function FileRow(props: { presentation: Presentation; intent?: string; f: ReviewFile; purpose: string; scope: ReviewTarget | null; threads: readonly ReviewThread[]; decisions: readonly ReviewDecision[] }): JSX.Element {
     const f = props.f;
@@ -82,9 +94,8 @@ function FileRow(props: { presentation: Presentation; intent?: string; f: Review
                 const selected = target && comment && reviewKey(comment) === reviewKey(target) ? comment : null;
                 const linePlace = `line:${props.presentation}:${row.edit?.hash ?? index}`;
                 const onLine = target ? (side: "before" | "after", line: number, extend: boolean) => selectLine(target, linePlace, side, line, extend) : undefined;
-                return <div className="cb-review-change" key={row.edit?.hash ?? index}>
-                <h3 className="cb-review-column-title cb-review-code-title">{row.edit ? `${row.edit.id} · individual edit` : row.diff ? `Change ${index + 1} · net diff` : "Earlier edits"}</h3>
-                {!row.edit && <h3 className="cb-review-column-title cb-review-intent-title">Recorded edits in this region</h3>}
+                return <ChangeRow key={row.edit?.hash ?? index} individual={!!row.edit}
+                    title={row.edit ? `${row.edit.id} · individual edit` : row.diff ? `Change ${index + 1} · net diff` : "Earlier edits"}>
                 <div className="cb-review-code">
                     {row.edit ? <EditDiff hash={row.edit.hash} path={f.path} hideLeadingSeparator selected={selected} onLine={onLine} /> :
                     row.diff ? <Diff text={row.diff} path={f.path} hideLeadingSeparator selected={selected} onLine={onLine} /> : <p>No matching net change remains; these edits are retained for review.</p>}
@@ -108,7 +119,7 @@ function FileRow(props: { presentation: Presentation; intent?: string; f: Review
                         </div>
                     ))}
                 </aside>
-            </div>; })}
+            </ChangeRow>; })}
             {!!otherThreads.length && <section className="cb-review-file-feedback" aria-label="Other feedback on this file">
                 <h4>File and other edit feedback</h4>
                 {otherThreads.map((t) => <Thread key={t.id} thread={t} current={!!scope && (
@@ -165,6 +176,13 @@ export function Review(props: Omit<Extract<ToView, { type: "review" }>, "type">)
     const [mode, setMode] = useState<"files" | "intents">("files");
     const [presentation, setPresentation] = useState<Presentation>("individual");
     const [selected, setSelected] = useState("");
+    const content = useRef<HTMLDivElement>(null);
+    const previousSelection = useRef(selected);
+    useLayoutEffect(() => {
+        if (previousSelection.current === selected) return;
+        previousSelection.current = selected;
+        content.current?.scrollIntoView({ block: "start", inline: "nearest", behavior: "instant" });
+    }, [selected]);
     if (r === null) {
         return (
             <article className="cb-review">
@@ -279,7 +297,7 @@ export function Review(props: Omit<Extract<ToView, { type: "review" }>, "type">)
                         })}
                     </ul>
                 </nav>
-                <div className="cb-review-content">
+                <div className="cb-review-content" ref={content}>
                     {mode === "intents" && <><h3><CommitText text={at} /></h3><p className="cb-muted">{presentation === "individual" ? "Individual edits for this intent, in recorded order." : "Complete net diffs for affected files. Other contributing intents remain visible beside their behaviors."}</p></>}
                     {visible.map((f) => <FileRow key={f.path} f={f} purpose={r.purpose} presentation={presentation} intent={mode === "intents" ? at : undefined}
                         scope={props.ticket ? props.target : null} threads={props.threads} decisions={props.decisions} />)}
