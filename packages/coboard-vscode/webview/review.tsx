@@ -109,7 +109,7 @@ function FileRow(props: { presentation: Presentation; intent?: string; f: Review
                     ))}
                 </aside>
             </div>; })}
-            {!!otherThreads.length && <section aria-label="Other feedback on this file">
+            {!!otherThreads.length && <section className="cb-review-file-feedback" aria-label="Other feedback on this file">
                 <h4>File and other edit feedback</h4>
                 {otherThreads.map((t) => <Thread key={t.id} thread={t} current={!!scope && (
                     reviewKey(t.target) === reviewKey(scope) || reviewKey(t.target) === reviewKey(props.scope!)
