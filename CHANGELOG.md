@@ -15,6 +15,10 @@
 - Edit comment boxes now open beneath the selected edit's controls, expanding the aligned diff/explanation row. File and line comments open beside their own context, and drafts remain separate when switching comment targets within a file.
 - Saved edit discussions stay beside their descriptions, with unresolved comments and replies expanded. Resolved threads collapse into an expandable summary; reopening restores the full discussion.
 
+### Techdocs
+
+- Handle Cmd+C/Ctrl+C inside the document iframe and provide its selection to the viewer's native Copy event. Remove the Copy selection toolbar button and panel-wide shortcut override while retaining document isolation.
+
 ## 0.3.0 — 2026-10-15
 
 ### Extension

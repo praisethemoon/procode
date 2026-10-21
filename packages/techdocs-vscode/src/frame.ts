@@ -42,15 +42,30 @@ export interface ThemeMessage {
 /* Runs inside the frame. Only a message of exactly this shape is acted on, and
  * it can update theme/zoom; outgoing messages contain selected text only. */
 const BRIDGE = `(function () {
-  function selection() {
+  function selectedText() {
     var el = document.activeElement;
-    var text = el && typeof el.selectionStart === "number"
+    return el && typeof el.selectionStart === "number"
       ? el.value.slice(el.selectionStart, el.selectionEnd) : String(window.getSelection() || "");
-    parent.postMessage({ type: "bk-selection", text: text.slice(0, 1000000) }, "*");
+  }
+  function selection() {
+    parent.postMessage({ type: "bk-selection", text: selectedText().slice(0, 1000000) }, "*");
   }
   document.addEventListener("selectionchange", selection);
   document.addEventListener("select", selection, true);
   document.addEventListener("keyup", selection, true);
+  // Keyboard events do not bubble out of this nested, opaque iframe. Copy in
+  // the document that owns the selection, while the real user gesture is live.
+  document.addEventListener("keydown", function (e) {
+    var mac = /Mac|iPhone|iPad|iPod/.test(navigator.platform);
+    if (!e.isTrusted || e.defaultPrevented || e.altKey || e.shiftKey ||
+        !(mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) ||
+        e.key.toLowerCase() !== "c" || !selectedText()) return;
+    try {
+      // This synchronous legacy API also underlies VS Code's webview Copy
+      // command. Async clipboard access is not granted to published pages.
+      if (document.execCommand("copy")) e.preventDefault();
+    } catch (_) { /* Leave the native default available if copying fails. */ }
+  }, true);
   addEventListener("message", function (e) {
     if (e.source !== parent) return;
     var m = e.data;

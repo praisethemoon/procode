@@ -11,7 +11,8 @@
  * the frame's srcdoc.
  *
  * FRAME MESSAGES ONLY UPDATE THE CACHED SELECTION. Clipboard writes and
- * export requests originate in this viewer's controls or host commands.
+ * export requests originate in this viewer's controls, native copy events or
+ * host commands. A page message alone cannot write to the clipboard.
  */
 
 import { ZOOM_STEPS } from "./zoom";
@@ -64,7 +65,6 @@ button:disabled { opacity: var(--bk-opacity-disabled); cursor: default; }
 <button id="out" aria-label="Zoom out" title="Zoom out">−</button>
 <button id="zoom" aria-label="Reset zoom to 100%" title="Reset zoom to 100%">100%</button>
 <button id="in" aria-label="Zoom in" title="Zoom in">+</button>
-<button id="copy" disabled>Copy selection</button>
 <button id="pdf">Export PDF…</button>
 <span id="feedback" role="status" aria-live="polite"></span>
 </div>
@@ -78,7 +78,7 @@ button:disabled { opacity: var(--bk-opacity-disabled); cursor: default; }
   var doc = null, selection = "";
   var steps = ${JSON.stringify(ZOOM_STEPS)}, saved = vscode.getState ? vscode.getState() : null;
   var zoom = saved && steps.includes(saved.zoom) ? saved.zoom : 100;
-  var feedback = document.getElementById("feedback"), copy = document.getElementById("copy"), pdf = document.getElementById("pdf");
+  var feedback = document.getElementById("feedback"), pdf = document.getElementById("pdf");
   function applyZoom() {
     document.getElementById("zoom").textContent = zoom + "%";
     document.getElementById("out").disabled = zoom === steps[0];
@@ -93,8 +93,14 @@ button:disabled { opacity: var(--bk-opacity-disabled); cursor: default; }
   document.getElementById("out").onclick = function () { zoom = steps[Math.max(0, steps.indexOf(zoom) - 1)]; applyZoom(); };
   document.getElementById("in").onclick = function () { zoom = steps[Math.min(steps.length - 1, steps.indexOf(zoom) + 1)]; applyZoom(); };
   document.getElementById("zoom").onclick = function () { zoom = 100; applyZoom(); };
-  copy.onmousedown = function (e) { e.preventDefault(); };
-  copy.onclick = copySelection;
+  // VS Code's Edit > Copy targets this outer document. Supply the iframe's
+  // selection only while it owns focus, without replacing toolbar selections.
+  document.addEventListener("copy", function (e) {
+    if (!e.isTrusted || e.defaultPrevented || !e.clipboardData ||
+        document.activeElement !== frame || !selection) return;
+    e.clipboardData.setData("text/plain", selection);
+    e.preventDefault();
+  });
   pdf.onclick = function () { pdf.disabled = true; feedback.textContent = "Exporting…"; vscode.postMessage({ type: "exportPdf", vars: vars() }); };
   frame.onload = function () { retheme(); applyZoom(); };
   applyZoom();
@@ -109,7 +115,7 @@ button:disabled { opacity: var(--bk-opacity-disabled); cursor: default; }
   function kind() { return document.body.getAttribute("data-vscode-theme-kind") || ""; }
   function render() {
     if (doc === null) return;
-    selection = ""; copy.disabled = true;
+    selection = "";
     frame.srcdoc = doc.split(SLOT).join(themeCss(vars()));
   }
   function retheme() {
@@ -119,7 +125,7 @@ button:disabled { opacity: var(--bk-opacity-disabled); cursor: default; }
     var m = e.data;
     if (e.source === frame.contentWindow) {
       if (m && m.type === "bk-selection" && typeof m.text === "string" && m.text.length <= 1000000) {
-        selection = m.text; copy.disabled = !selection;
+        selection = m.text;
       }
       return;
     }
