@@ -1,9 +1,9 @@
 ---
 name: lap
 description: Record fine-grained edit history with the lap CLI while coding. Use whenever a lap repository (.lap directory) exists in the project, or the user asks to track edits with lap. Teaches the session -> edit -> commit cadence, one-edit-per-commit recovery, and history search.
-compatibility: Requires the lap CLI (cli/lap-cli): at ~/.procode/bin/lap when procode's VS Code extension is installed, else on PATH.
+compatibility: "Requires the lap CLI (cli/lap-cli): at ~/.procode/bin/lap when procode's VS Code extension is installed, else on PATH."
 metadata:
-  version: "5"
+  version: "6"
 ---
 
 # lap — fine-grained edit recording
@@ -24,6 +24,14 @@ lap falls back to `git config user.name`, then the OS username.
 
 ## Cadence (follow this strictly)
 
+**CORE RULE: RUN `lap commit` IMMEDIATELY AFTER EVERY FILE EDIT, BEFORE
+MAKING THE NEXT EDIT. DO NOT BATCH EDITS AND RECORD THEM AFTERWARD.**
+
+An edit is one deliberate file-edit operation, not a keystroke. If it touches
+separate locations, record each hunk before continuing. Include intermediate
+attempts and corrections: later edits can overwrite them, and recording the
+final diff cannot recover that history. Git holds the completed result.
+
 1. **Before starting a task**: `lap session start "<task purpose>"` — one
    session per coherent task (a bug fix, a feature slice). If a session is
    already active (`lap session current`), decide: continue it if the task
@@ -33,8 +41,8 @@ lap falls back to `git config user.name`, then the OS username.
    lap commit <file> -i "<why this edit exists>" -b "<what it makes the code do>"
    ```
    It prints the new commit's id and short hash: `[L42 fa9cebd] ...`.
-   One edit tool call ≈ one lap commit. Do not batch several unrelated
-   edits and commit later — that is exactly what lap rejects.
+   If lap detects several hunks, commit them individually as described below;
+   finish recording this operation before making another edit.
 3. **When the task is done**: `lap session end`, with a summary when the
    session did more than its purpose says:
    ```
@@ -58,6 +66,22 @@ Every commit has two fields, both required:
   intent, word for word.
 - **behavior** (`-b`) — *what this edit makes the code do*. Every commit
   has its own; a hunk that cannot say what it does is a hunk to rethink.
+
+Write enough to judge the change, without a sentence quota. Intent names
+the problem or desired outcome; behavior explains this edit's contribution.
+For a non-obvious choice, include the failure it prevents, invariant it
+preserves, or relevant tradeoff. Keep mechanical steps brief; avoid "same as
+above" and repeated background. Put broader decisions in the session summary,
+and distinguish expected effects from verified results.
+
+Fictional examples (behavior under a shared intent):
+
+- **Routine:** intent "Make account settings reachable from the profile menu."
+  Weak: "Change URL." Better: "Point Settings at the existing account page
+  instead of the missing route." That is enough; no extra rationale needed.
+- **Non-obvious:** intent "Keep search results consistent with the latest query."
+  Weak: "Add an ID check." Better: "Ignore responses from older requests, so
+  a slow earlier search cannot overwrite results for the current query."
 
 A goal that takes an import and its use is two commits with one intent:
 
