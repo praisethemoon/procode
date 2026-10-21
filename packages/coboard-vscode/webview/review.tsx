@@ -49,6 +49,9 @@ function FileRow(props: { presentation: Presentation; intent?: string; f: Review
     const rows = props.presentation === "individual"
         ? f.steps.filter((s) => props.intent === undefined || s.intent === props.intent).map((s) => ({ diff: null, steps: [s], edit: s }))
         : reviewRows(f).map((row) => ({ ...row, edit: undefined }));
+    const visibleEdits = new Set(rows.flatMap((row) => row.steps.map((s) => s.hash)));
+    const fileThreads = props.threads.filter((t) => t.target.path === f.path);
+    const otherThreads = fileThreads.filter((t) => t.target.kind !== "edit" || !visibleEdits.has(t.target.to));
     const selectLine = (target: ReviewTarget, place: string, side: "before" | "after", line: number, extend: boolean) => {
         const start = extend && comment?.side === side && reviewKey(comment) === reviewKey(target) ? comment.start ?? line : line;
         openComment({ ...target, side, start: Math.min(start, line), end: Math.max(start, line) }, place, false);
@@ -100,14 +103,18 @@ function FileRow(props: { presentation: Presentation; intent?: string; f: Review
                                 kind: "edit", from: s.hash, to: s.hash, path: f.path, ...(scope.branch ? { branch: scope.branch } : {}),
                             }, `edit:${s.hash}`)}>Comment on edit</Button>}
                             {composer(`edit:${s.hash}`)}
+                            {fileThreads.filter((t) => t.target.kind === "edit" && t.target.to === s.hash).map((t) =>
+                                <Thread key={t.id} thread={t} current={true} />)}
                         </div>
                     ))}
                 </aside>
             </div>; })}
-            {props.threads.filter((t) => t.target.path === f.path).map((t) => <Thread key={t.id} thread={t} current={!!scope && (
-                t.target.kind === "edit" ? t.target.to === scope.to :
+            {!!otherThreads.length && <section aria-label="Other feedback on this file">
+                <h4>File and other edit feedback</h4>
+                {otherThreads.map((t) => <Thread key={t.id} thread={t} current={!!scope && (
                     reviewKey(t.target) === reviewKey(scope) || reviewKey(t.target) === reviewKey(props.scope!)
-            )} />)}
+                )} />)}
+            </section>}
         </section>
     );
 }
@@ -174,6 +181,8 @@ export function Review(props: Omit<Extract<ToView, { type: "review" }>, "type">)
     const choices = mode === "files" ? files.map((f) => f.path) : reviewIntents(r);
     const at = choices.includes(selected) ? selected : choices[0] ?? "";
     const visible = mode === "files" ? files.filter((f) => f.path === at) : filesForIntent(files, at);
+    const visiblePaths = new Set(visible.map((f) => f.path));
+    const otherDiscussion = props.threads.filter((t) => !t.target.path || !visiblePaths.has(t.target.path));
     return (
         <article className="cb-review">
             <header className="cb-header">
@@ -279,9 +288,9 @@ export function Review(props: Omit<Extract<ToView, { type: "review" }>, "type">)
             </div>
 
             <details className="cb-section">
-                <summary>All ticket discussion ({props.threads.length})</summary>
-                <p className="cb-muted">Includes comments from earlier sessions and original scopes. Open each original change to inspect what was reviewed.</p>
-                {props.threads.map((t) => <Thread key={t.id} thread={t} current={!!props.target && reviewKey(t.target) === reviewKey(props.target)} />)}
+                <summary>Other ticket discussion ({otherDiscussion.length})</summary>
+                <p className="cb-muted">Session-wide feedback and files outside this selection. Feedback for visible edits is shown beside their descriptions.</p>
+                {otherDiscussion.map((t) => <Thread key={t.id} thread={t} current={!!props.target && reviewKey(t.target) === reviewKey(props.target)} />)}
             </details>
 
             {props.stops && props.stops.length > 0 ? (

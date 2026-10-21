@@ -72,6 +72,13 @@ function Original(props: { original: ResolvedReview; target: ReviewTarget }): JS
 }
 
 export function Thread(props: { thread: ReviewThread; current: boolean }): JSX.Element {
+    return props.thread.resolved ? <details className="cb-review-resolved">
+        <summary>Resolved · {props.thread.id} · {props.thread.comments.length} comment{props.thread.comments.length === 1 ? "" : "s"}</summary>
+        <ThreadBody {...props} />
+    </details> : <ThreadBody {...props} />;
+}
+
+function ThreadBody(props: { thread: ReviewThread; current: boolean }): JSX.Element {
     const t = props.thread;
     const [reply, setReply] = useState(false), [showOriginal, setShowOriginal] = useState(false);
     const [original, setOriginal] = useState<ResolvedReview | null>(null);

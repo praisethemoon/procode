@@ -13,6 +13,7 @@
 - Open reviews refresh as the board and Lap change, including reviews using a shared board outside the workspace.
 - Ticket details now show the current review status, latest whole-session decision and outstanding feedback, with resolved discussion and earlier decisions available on expansion.
 - Edit comment boxes now open beneath the selected edit's controls, expanding the aligned diff/explanation row. File and line comments open beside their own context, and drafts remain separate when switching comment targets within a file.
+- Saved edit discussions stay beside their descriptions, with unresolved comments and replies expanded. Resolved threads collapse into an expandable summary; reopening restores the full discussion.
 
 ## 0.3.0 — 2026-10-15
 
