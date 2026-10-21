@@ -3,7 +3,7 @@ name: tickets
 description: The workflow for working a ticket in this repository — coboard board, lap session, git — from picking it up to closing it. Use whenever you start, continue or finish work on a board ticket (T-<n>), or the user asks you to work on tickets.
 compatibility: Requires the coboard MCP server, the lap CLI (cli/lap-cli) and git.
 metadata:
-  version: "4"
+  version: "5"
 ---
 
 # tickets — one ticket, start to finish
@@ -19,6 +19,20 @@ Three records follow every piece of work, and they point at each other:
 
 The lap skill covers lap itself, including where it is (`~/.procode/bin/lap`
 with procode installed, else `lap` on PATH); this is the loop around it.
+
+## Review feedback
+
+When asked to address feedback, use `board_review_list`, then
+`board_review_get` with `include_diff: true` to read the original changes.
+Follow the loop below; reply through `board_review_comment` with fix hashes
+and verification. Resolve threads only when explicitly asked; edits do not
+resolve them. Finish revisions with `ticket_finish status=review` unless the
+user asked to close the ticket.
+
+`reviewed` marks progress, not approval. `board_review_decide` records a
+decision without changing ticket status. Use `board_review_submit` only for
+an explicitly requested outcome on the current session: approve and close
+(`done`), or request changes (`changes_requested`). Neither merges code.
 
 ## The loop
 
@@ -62,7 +76,7 @@ with procode installed, else `lap` on PATH); this is the loop around it.
    UI: render it (headless Chrome over the real bundle) in a light and a
    dark theme.
 6. **Finish it: `ticket_finish`.** Once every edit of the session is
-   committed in lap, one call closes the ticket:
+   committed in lap, one call completes the session:
    `ticket_finish {ticket, done, decided?, left?, subject, tests?,
    not_verified?, status?}`. It refuses, changing nothing, when the ticket
    has no active session or a file the session touched has edits lap has
