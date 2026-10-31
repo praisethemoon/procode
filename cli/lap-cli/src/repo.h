@@ -97,6 +97,10 @@ bool repo_log_load(Arena *a, Repo *r, RecLog *out, char *err, size_t errsz);
  */
 bool repo_append(Repo *r, Rec *rec, char *err, size_t errsz);
 
+/* Drops the registered branches merged up to their head whose folder is
+ * gone. For a repository opened to write; never fails the command. */
+void repo_prune_branches(Arena *a, Repo *r);
+
 /* Persists counters/active-session/last_hash to state.json (atomic). */
 bool repo_state_save(Repo *r, char *err, size_t errsz);
 

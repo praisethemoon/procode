@@ -321,7 +321,8 @@ for a whole run), while an explicit `--branch` is always checked.
 **Reading.** `lap branch list` shows each branch's state: active, merged,
 partly merged, or missing (its folder gone: `lap branch move` points the
 registry at the new place, `lap branch forget` drops it). A merged branch
-whose folder is gone leaves the registry by itself, and a branch known only
+whose folder is gone leaves the registry at the next `lap branch start`,
+`move`, `forget` or `lap merge`, and a branch known only
 by chunks git brought is listed too. `--branch <name>` on `log`, `show`,
 `rr` and `session list` reads another branch's history from here. Session
 ids repeat across folders, so a branch's sessions are named

@@ -1789,14 +1789,17 @@ mkdir -p "$WORK/r1-d-moved" && (cd "$WORK/r1-d-moved" && "$LAP" init >/dev/null 
 expect_grep "^d  *missing" "$LAP" branch list
 expect_grep '"name":"d","state":"missing","present":false' "$LAP" branch list --json
 
-t "a merged branch whose folder is gone leaves the registry on the next write"
+t "a merged branch whose folder is gone leaves the registry on the next branch command, not on a write"
 git_merge_b || fail "git merge r1"
 cd "$BP" && expect_grep "adopted 1 of 1" "$LAP" merge b
 expect_grep "^b  *merged" "$LAP" branch list
 rm -rf "$BW"
 expect_grep "^b  *merged  *.* (gone)" "$LAP" branch list
 OUT=$("$LAP" session end 2>&1)
-[ "$OUT" = "session S1 ended" ] || fail "pruning said something: $OUT"
+[ "$OUT" = "session S1 ended" ] || fail "a write said something: $OUT"
+grep -q '"name":"b"' .lap/branches.json || fail "an ordinary write touched the registry"
+OUT=$("$LAP" branch forget no-such-branch 2>&1)
+case "$OUT" in *"pruned"*) fail "pruning said something: $OUT" ;; esac
 grep -q '"name":"b"' .lap/branches.json && fail "the merged, gone branch is still registered"
 # its chunks are here: it is still listed, by its branch record, merged
 expect_grep "^b  *merged  *(not registered here: its chunks are)$" "$LAP" branch list
@@ -1900,7 +1903,8 @@ expect_grep "unknown_session" "$LAP" rr b/S1 --json
 expect_grep "adopted from b/S2" "$LAP" rr b/S2
 git add -A && git commit -qm "took in b" >/dev/null
 git worktree remove --force "$WORK/m18-w"
-"$LAP" session start "after b" --branch main >/dev/null 2>&1 # a write: b is pruned
+"$LAP" session start "after b" --branch main >/dev/null 2>&1
+"$LAP" branch forget no-such-branch >/dev/null 2>&1 # a branch command: b is pruned
 grep -q '"name":"b"' .lap/branches.json 2>/dev/null && fail "the merged, gone branch was not pruned"
 git worktree add -q "$WORK/m18-w2" -b b-again
 cd "$WORK/m18-w2" && expect_grep "name_taken" "$LAP" branch start b --from ../m18-p --json
@@ -2985,7 +2989,7 @@ expect_grep "merged branch b (.*): nothing to adopt: it has no commits" "$LAP" m
 expect_grep '"name":"b","state":"merged"' "$LAP" branch list --json
 expect_grep "nothing new to adopt since the last merge" "$LAP" merge b
 git worktree remove --force "$BW" >/dev/null 2>&1 || fail "remove b's folder"
-expect_ok "$LAP" session start "after the empty branch"
+"$LAP" branch forget no-such-branch >/dev/null 2>&1 # a branch command: b is pruned
 expect_not_grep '"registered":true' "$LAP" branch list --json
 expect_not_grep "missing" "$LAP" branch list
 cd "$WORK"

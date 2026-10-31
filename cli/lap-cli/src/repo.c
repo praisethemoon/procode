@@ -303,12 +303,15 @@ bool repo_abspath(const char *user_path, char *out, size_t outsz) {
     return true;
 }
 
-/* Writers drop the registry entries of branches merged up to their head
- * whose folder is gone — missing, or now holding another branch: their
- * history is in this folder's chunks, nothing is lost. Nothing else about
- * the registry is acted on, and nothing here can fail the command: hints
- * never do. */
-static void prune_branches(Arena *a, Repo *r) {
+/* Drops the registry entries of branches merged up to their head whose
+ * folder is gone — missing, or now holding another branch: their history is
+ * in this folder's chunks, nothing is lost. Nothing else about the registry
+ * is acted on, and nothing here can fail the command: hints never do.
+ *
+ * Only the commands that change branches call this: a gone branch that is
+ * not merged stays registered, and each call then reads every branch's
+ * history. */
+void repo_prune_branches(Arena *a, Repo *r) {
     Branches reg;
     branches_load(a, r->lapdir, &reg);
     /* the common case costs one small read per branch */
@@ -579,8 +582,6 @@ bool repo_open_at(Arena *a, Repo *r, const char *root, bool for_write,
                 return false;
         }
     }
-    if (for_write)
-        prune_branches(a, r);
     return true;
 }
 

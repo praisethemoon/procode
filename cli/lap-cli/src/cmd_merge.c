@@ -352,6 +352,8 @@ int32_t cmd_merge(Arena *a, int32_t argc, char **argv) {
         err_out(json, repo_error_code(), "%s", err);
         return LAP_EXIT_ERR;
     }
+    if (!dry)
+        repo_prune_branches(a, &repo);
     int32_t rc = LAP_EXIT_ERR;
 
     /* The branch, and where its history is. */

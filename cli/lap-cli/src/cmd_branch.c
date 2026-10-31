@@ -208,6 +208,7 @@ static int32_t start_locked(Arena *a, bool json, const char *name,
                 err);
         return LAP_EXIT_ERR;
     }
+    repo_prune_branches(a, &pr);
     /* 1. This folder's history, if it has one, must be where the parent's
      * was: its main chunks (or single-file log) a prefix of the parent's. */
     Hist hh;
@@ -725,6 +726,7 @@ static int32_t branch_edit(Arena *a, int32_t argc, char **argv, bool json,
         err_out(json, repo_error_code(), "%s", err);
         return LAP_EXIT_ERR;
     }
+    repo_prune_branches(a, &repo);
     int32_t rc = LAP_EXIT_ERR;
     Branches reg;
     branches_load(a, repo.lapdir, &reg);
