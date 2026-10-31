@@ -182,6 +182,9 @@ bool hist_is_sealed(const Hist *h, int32_t i);
 void hist_where(const Hist *h, const char *data, uint64_t off, char *out,
                 size_t outsz);
 
+/* The first chunk of a view that is the lineage's own, or -1: from there to
+ * the end is what it recorded itself, the rest being its parents'. */
+int32_t hist_own_chunk(const Hist *h, const char *lineage);
 /* Reads [off, off+len), across chunk boundaries, NUL-terminated. */
 bool hist_read(Arena *a, const Hist *h, uint64_t off, size_t len, char **out);
 bool hist_read_all(Arena *a, const Hist *h, char **data, size_t *len);

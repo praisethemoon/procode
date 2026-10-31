@@ -48,7 +48,6 @@ intent and what it does; git keeps its normal human-scale history.
     heads           cache: per-file chain tail + snapshot byte budget
     snapshots/      cache: periodic full-content snapshots, per file
     statcache       cache: stat of every file status last found clean
-    branchcache     cache: what branch list read of each branch's history
     lock            exclusive lock file taken by writing commands
     lineage         a branch folder's id (§Branches): machine-local
     parent          a branch folder's parent path, for other tools (the
@@ -1203,13 +1202,9 @@ merged head or `null`, `stopped` the stopped files, `stops` the same with
 the first commit not adopted in each (`[{file, at}]`), and `via` the id of
 the branch a nested one started from (`null` for this folder's own).
 
-What `list` reads of a branch's history is kept in `.lap/branchcache`, keyed
-by the branch, its last record's hash and the head last merged: the chain
-makes that name its whole history, so an entry never goes stale, and a branch
-is read again only when one of them changes. It is written as the list goes,
-so a run stopped by a caller's timeout keeps what it read. A sealed chunk
-damaged without changing the last record is `lap verify`'s to find, not
-`list`'s.
+`list` reads each branch's own chunks and not what it holds of its parent,
+so its cost follows what the branches recorded, not how long the project's
+history is.
 
 `lap session list --all-branches` (with `--json`, not with `--branch`, and
 `--meta` as usual) answers `{ok, branches: [{id, sessions, error?}]}`, one

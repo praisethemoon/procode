@@ -11,7 +11,6 @@
 
 #define LAP_BRANCHES_NAME "branches.json"
 #define LAP_FORGOTTEN_NAME "forgotten"
-#define LAP_BRANCH_CACHE_NAME "branchcache"
 
 typedef struct {
     const char *id;      /* the branch's lineage, 12 hex digits */
@@ -69,28 +68,6 @@ bool branches_copy_of(Arena *a, const char *lapdir, const char *root,
  * its id), roots in b's order. out holds b->n; the count is returned. */
 int32_t branches_tree_order(Arena *a, const Branches *b, int32_t *out);
 
-/* What reading a branch's whole history found, saved so it is read once.
- * Records are hash-chained, so its last record's hash names all of it: an
- * entry cannot go stale, only stop being asked for. A missing or damaged file
- * reads as empty, and the file may be deleted at any time. */
-typedef struct {
-    const char *id, *tail, *merged; /* merged: "-" when never merged */
-    int32_t since_base, since_merge;
-    bool used; /* asked for by this command; the others are not saved */
-} BranchCacheEntry;
-typedef struct {
-    const char *lapdir;
-    BranchCacheEntry *v;
-    int32_t n, cap;
-    bool added;
-} BranchCache;
-void branch_cache_load(Arena *a, const char *lapdir, BranchCache *c);
-/* Writes the entries, when they differ from the file: all of them, or with
- * used_only those this command used, which drops the ones no branch asks for
- * now. A cache that cannot be written costs the next command its time,
- * nothing else. */
-void branch_cache_save(Arena *a, BranchCache *c, bool used_only);
-
 /* What the parent knows of one registered branch. An entry is checked,
  * never trusted: its folder counts only while it exists and its .lap is
  * that branch. The branch's history is read from that folder, else from
@@ -114,8 +91,7 @@ typedef struct {
 /* The status of entry e of the registry in lapdir, whose own history
  * (holding any merge records) is log. */
 void branches_status(Arena *a, const char *lapdir, const RecLog *log,
-                     const BranchEntry *e, BranchCache *cache,
-                     BranchStatus *out);
+                     const BranchEntry *e, BranchStatus *out);
 /* A nested branch as a folder lists it: merged when its head was adopted
  * into that folder or into the branch it started from. Of its status there
  * (via) and here, the one that went further — merged whole, over merged in

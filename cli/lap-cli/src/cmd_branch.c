@@ -596,8 +596,6 @@ static int32_t branch_list(Arena *a, int32_t argc, char **argv, bool json) {
         sb_printf(&sb, "this folder is branch %s (%s) of %s, from %.7s\n",
                   h->name, h->lineage, pname, h->base);
     }
-    BranchCache cache;
-    branch_cache_load(a, repo.lapdir, &cache);
     int32_t listed = 0; /* entries shown */
     int32_t hidden = 0; /* forgotten, left out of the text */
     /* each nested branch right under the branch it started from */
@@ -617,19 +615,15 @@ static int32_t branch_list(Arena *a, int32_t argc, char **argv, bool json) {
                                          sizeof verr);
         BranchStatus st, here;
         if (vopen && repo_log_load(a, &vr, &vlog, verr, sizeof verr)) {
-            branches_status(a, vr.lapdir, &vlog, e, &cache, &st);
+            branches_status(a, vr.lapdir, &vlog, e, &st);
             /* merged straight into this folder counts here too */
-            branches_status(a, repo.lapdir, &log, e, &cache, &here);
+            branches_status(a, repo.lapdir, &log, e, &here);
             st = *branches_status_nearer(&st, &here);
         } else {
-            branches_status(a, repo.lapdir, &log, e, &cache, &st);
+            branches_status(a, repo.lapdir, &log, e, &st);
         }
         if (vopen)
             repo_close(&vr);
-        /* saved as it goes: a caller's timeout that kills a long first run
-         * keeps what was read, and the next run goes further */
-        if (cache.added)
-            branch_cache_save(a, &cache, false);
         /* merged here and its folder gone: nothing left to tend, as a
          * registered branch of this folder's own would be pruned */
         if (e->via && !st.present && strcmp(st.state, "merged") == 0)
@@ -719,7 +713,6 @@ static int32_t branch_list(Arena *a, int32_t argc, char **argv, bool json) {
                            "folder (lap branch move or forget there)\n",
                       in, "", via->name);
     }
-    branch_cache_save(a, &cache, true);
     if (json) {
         sb_puts(&sb, "]}");
         puts(sb_finish(&sb));

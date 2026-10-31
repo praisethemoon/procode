@@ -109,10 +109,8 @@ static bool branch_sessions(Arena *a, const Repo *repo, const BranchEntry *e,
               ? hist_open_folder(a, lapdir, &h, err, errsz)
               : hist_open_lineage(a, repo->lapdir, e->id, &h, err, errsz)))
         return false;
-    int32_t own = 0;
-    while (own < h.n && strcmp(h.v[own].lineage, e->id) != 0)
-        own++;
-    if (own == h.n)
+    int32_t own = hist_own_chunk(&h, e->id);
+    if (own < 0)
         return true;
     char *data;
     RecLog log;

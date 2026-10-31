@@ -96,74 +96,8 @@ bool branches_save(Arena *a, const char *lapdir, const Branches *b) {
     return plat_write_file_atomic(path, data, len);
 }
 
-static void cache_path(const char *lapdir, char *out, size_t outsz) {
-    snprintf(out, outsz, "%s/%s", lapdir, LAP_BRANCH_CACHE_NAME);
-}
-
-void branch_cache_load(Arena *a, const char *lapdir, BranchCache *c) {
-    memset(c, 0, sizeof *c);
-    c->lapdir = arena_strdup(a, lapdir);
-    char path[LAP_PATH_MAX];
-    cache_path(lapdir, path, sizeof path);
-    char *data;
-    size_t len;
-    if (!plat_read_file(a, path, &data, &len))
-        return;
-    for (char *line = data; line && *line;) {
-        char *nl = strchr(line, '\n');
-        if (!nl)
-            break; /* a torn last line */
-        *nl = '\0';
-        char id[HIST_LINEAGE_MAX], tail[65], merged[65];
-        int32_t base, since;
-        if (sscanf(line, "%15s %64s %64s %d %d", id, tail, merged, &base,
-                   &since) == 5 &&
-            strlen(tail) == 64) {
-            ARENA_GROW(a, c->v, c->n, c->cap, BranchCacheEntry);
-            c->v[c->n++] = (BranchCacheEntry){
-                arena_strdup(a, id), arena_strdup(a, tail),
-                arena_strdup(a, merged), base, since, false};
-        }
-        line = nl + 1;
-    }
-}
-
-void branch_cache_save(Arena *a, BranchCache *c, bool used_only) {
-    bool dropped = false;
-    StrBuf sb;
-    sb_init(&sb, a);
-    for (int32_t i = 0; i < c->n; i++) {
-        const BranchCacheEntry *e = &c->v[i];
-        if (used_only && !e->used) {
-            dropped = true;
-            continue;
-        }
-        sb_printf(&sb, "%s %s %s %d %d\n", e->id, e->tail, e->merged,
-                  e->since_base, e->since_merge);
-    }
-    if (!c->added && !dropped)
-        return;
-    char path[LAP_PATH_MAX];
-    cache_path(c->lapdir, path, sizeof path);
-    size_t total = sb.len;
-    plat_write_file_atomic(path, sb_finish(&sb), total);
-    c->added = false;
-}
-
-static BranchCacheEntry *cache_find(BranchCache *c, const char *id,
-                                    const char *tail, const char *merged) {
-    for (int32_t i = 0; c && i < c->n; i++) {
-        BranchCacheEntry *e = &c->v[i];
-        if (strcmp(e->tail, tail) == 0 && strcmp(e->id, id) == 0 &&
-            strcmp(e->merged, merged) == 0)
-            return e;
-    }
-    return NULL;
-}
-
 void branches_status(Arena *a, const char *lapdir, const RecLog *log,
-                     const BranchEntry *e, BranchCache *cache,
-                     BranchStatus *out) {
+                     const BranchEntry *e, BranchStatus *out) {
     memset(out, 0, sizeof *out);
     out->since_base = out->since_merge = -1;
     char elap[LAP_PATH_MAX], lineage[HIST_LINEAGE_MAX], err[512];
@@ -208,26 +142,17 @@ void branches_status(Arena *a, const char *lapdir, const RecLog *log,
         out->present
             ? hist_open_folder(a, elap, &h, err, sizeof err)
             : hist_open_lineage(a, lapdir, e->id, &h, err, sizeof err);
-    /* its last record names its whole history: known, it need not be read */
-    char tail[65];
-    const char *mkey = out->merged ? out->merged : "-";
-    bool tailed = cache && opened && hist_tail_hash(a, &h, tail) &&
-                  strcmp(tail, LAP_HASH_ZERO) != 0;
-    BranchCacheEntry *known = tailed ? cache_find(cache, e->id, tail, mkey)
-                                     : NULL;
-    if (known) {
-        known->used = true;
-        out->readable = true;
-        out->head = arena_strdup(a, tail);
-        out->since_base = known->since_base;
-        out->since_merge = known->since_merge;
-    } else {
-        out->readable = opened && hist_read_all(a, &h, &data, &len) &&
-                        rec_log_parse(a, data, len, NULL, NULL, &blog, err,
-                                      sizeof err) &&
-                        blog.count > 0;
-    }
-    if (out->readable && !known) {
+    /* its own part is all this needs: what it holds of its parent is the
+     * parent's, and reading that for every branch is what would be slow */
+    int32_t own = opened ? hist_own_chunk(&h, e->id) : -1;
+    out->readable = opened &&
+                    (own < 0 ? hist_read_all(a, &h, &data, &len)
+                             : (len = (size_t)(h.size - h.v[own].start),
+                                hist_read(a, &h, h.v[own].start, len, &data))) &&
+                    rec_log_parse(a, data, len, NULL, NULL, &blog, err,
+                                  sizeof err) &&
+                    blog.count > 0;
+    if (out->readable) {
         out->head = blog.v[blog.count - 1].hash;
         /* commits counted from the branch record, and from the merged
          * head; -1 until each is passed */
@@ -248,13 +173,6 @@ void branches_status(Arena *a, const char *lapdir, const RecLog *log,
         out->since_base = since < 0 ? 0 : since;
         out->since_merge =
             out->merged ? (after < 0 ? 0 : after) : out->since_base;
-        if (tailed && strcmp(tail, out->head) == 0) {
-            ARENA_GROW(a, cache->v, cache->n, cache->cap, BranchCacheEntry);
-            cache->v[cache->n++] = (BranchCacheEntry){
-                e->id, arena_strdup(a, tail), mkey, out->since_base,
-                out->since_merge, true};
-            cache->added = true;
-        }
     }
 
     bool whole = out->merged && out->head &&

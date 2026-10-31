@@ -340,6 +340,14 @@ static bool file_tail_hash(Arena *a, const char *path, char out[65],
     }
 }
 
+int32_t hist_own_chunk(const Hist *h, const char *lineage) {
+    for (int32_t k = 0; k < h->n; k++) {
+        if (strcmp(h->v[k].lineage, lineage) == 0)
+            return k;
+    }
+    return -1;
+}
+
 bool hist_tail_hash(Arena *a, const Hist *h, char out[65]) {
     if (h->mem) { /* the old single file, read when opened */
         size_t end = (size_t)h->size;

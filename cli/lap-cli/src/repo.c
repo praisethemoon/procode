@@ -331,16 +331,13 @@ void repo_prune_branches(Arena *a, Repo *r) {
         return;
     Branches keep;
     memset(&keep, 0, sizeof keep);
-    BranchCache cache;
-    branch_cache_load(a, r->lapdir, &cache);
     for (int32_t i = 0; i < reg.n; i++) {
         BranchStatus st;
-        branches_status(a, r->lapdir, &log, &reg.v[i], &cache, &st);
+        branches_status(a, r->lapdir, &log, &reg.v[i], &st);
         if (!st.present && strcmp(st.state, "merged") == 0)
             continue;
         branches_add(a, &keep, reg.v[i]);
     }
-    branch_cache_save(a, &cache, false);
     if (keep.n != reg.n)
         branches_save(a, r->lapdir, &keep);
 }
