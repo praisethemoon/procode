@@ -2994,6 +2994,32 @@ expect_not_grep '"registered":true' "$LAP" branch list --json
 expect_not_grep "missing" "$LAP" branch list
 cd "$WORK"
 
+t "branch list reads a branch once, and again when it changes"
+merge_pair bc; BP="$WORK/bc-p"; BW="$WORK/bc-w"
+cd "$BW" && "$LAP" session start "work to count" --branch b >/dev/null 2>&1
+in_branch g.txt 's/^g1$/G1/' "uppercases g1 to count one commit"
+cd "$BP" || exit 1
+FIRST=$("$LAP" branch list)
+[ -s .lap/branchcache ] || fail "branch list saved nothing"
+[ "$("$LAP" branch list)" = "$FIRST" ] || fail "the second list differs from the first"
+printf '%s\n' "$FIRST" | grep -q "1 commit since its base" || fail "the first count is wrong: $FIRST"
+# the branch moves on: its last record changed, so it is read again
+in_branch g.txt 's/^g2$/G2/' "uppercases g2 to count a second commit"
+cd "$BP" && expect_grep "2 commits since its base" "$LAP" branch list
+SECOND=$("$LAP" branch list)
+# the cache only ever saves time: gone or damaged, the list is the same
+rm .lap/branchcache
+[ "$("$LAP" branch list)" = "$SECOND" ] || fail "the list differs without the cache"
+printf 'not a cache\n' > .lap/branchcache
+[ "$("$LAP" branch list)" = "$SECOND" ] || fail "the list differs with a damaged cache"
+grep -q "not a cache" .lap/branchcache && fail "a damaged cache was kept"
+git check-ignore -q .lap/branchcache || fail ".lap/branchcache is not ignored by git"
+# a merge changes what is counted since it, under the same last record
+git_merge_b || fail "git merge bc"
+cd "$BP" && "$LAP" merge b >/dev/null 2>&1
+expect_grep "2 commits since its base, 0 since the last merge" "$LAP" branch list
+cd "$WORK"
+
 t "an empty flag value is refused as a missing one"
 mkdir -p "$WORK/ev1" && cd "$WORK/ev1" && "$LAP" init >/dev/null 2>&1
 printf 'a\n' > a.txt

@@ -128,7 +128,7 @@ void test_branches(void) {
     RecLog plog;
     memset(&plog, 0, sizeof plog);
     BranchStatus st;
-    branches_status(a, T_REGDIR, &plog, &ent, &st);
+    branches_status(a, T_REGDIR, &plog, &ent, NULL, &st);
     ASSERT_TRUE(!st.present);
     ASSERT_TRUE(st.readable);
     ASSERT_EQ_S(st.state, "missing");
@@ -146,11 +146,11 @@ void test_branches(void) {
     Rec logv[1] = {mr};
     plog.v = logv;
     plog.count = 1;
-    branches_status(a, T_REGDIR, &plog, &ent, &st);
+    branches_status(a, T_REGDIR, &plog, &ent, NULL, &st);
     ASSERT_EQ_S(st.state, "merged");
     ASSERT_EQ_I(st.since_merge, 0);
     logv[0].head = c1.hash;
-    branches_status(a, T_REGDIR, &plog, &ent, &st);
+    branches_status(a, T_REGDIR, &plog, &ent, NULL, &st);
     ASSERT_EQ_S(st.state, "missing");
     ASSERT_EQ_I(st.since_merge, 1);
     logv[0].head = c2.hash;
@@ -159,16 +159,46 @@ void test_branches(void) {
     logv[0].stopped_file = sf;
     logv[0].stopped_at = sa;
     logv[0].stopped_n = 1;
-    branches_status(a, T_REGDIR, &plog, &ent, &st);
+    branches_status(a, T_REGDIR, &plog, &ent, NULL, &st);
     ASSERT_EQ_S(st.state, "missing");
     ASSERT_EQ_I(st.nstopped, 1);
     ASSERT_EQ_S(st.stopped[0], "f.txt");
+
+    t_begin("branches_status: a known last record answers without reading "
+            "the history, and a new one reads it");
+    BranchCache kc;
+    remove(T_REGDIR "/" LAP_BRANCH_CACHE_NAME);
+    branch_cache_load(a, T_REGDIR, &kc);
+    ASSERT_EQ_I(kc.n, 0);
+    branches_status(a, T_REGDIR, &plog, &ent, &kc, &st);
+    ASSERT_EQ_I(kc.n, 1);
+    ASSERT_TRUE(kc.added);
+    int32_t real_base = st.since_base;
+    const char *real_head = st.head;
+    kc.v[0].since_base = 99; /* only the cache can say this */
+    branches_status(a, T_REGDIR, &plog, &ent, &kc, &st);
+    ASSERT_EQ_I(st.since_base, 99);
+    ASSERT_EQ_S(st.head, real_head);
+    ASSERT_TRUE(st.readable);
+    kc.v[0].since_base = real_base;
+    branch_cache_save(a, &kc, true);
+    BranchCache reread;
+    branch_cache_load(a, T_REGDIR, &reread);
+    ASSERT_EQ_I(reread.n, 1);
+    ASSERT_EQ_S(reread.v[0].tail, real_head);
+    ASSERT_EQ_I(reread.v[0].since_base, real_base);
+    ASSERT_TRUE(!reread.v[0].used);
+    /* a line that is not an entry is skipped, and so is a torn last one */
+    plat_write_file_atomic(T_REGDIR "/" LAP_BRANCH_CACHE_NAME, "junk\nab", 7);
+    branch_cache_load(a, T_REGDIR, &reread);
+    ASSERT_EQ_I(reread.n, 0);
+    remove(T_REGDIR "/" LAP_BRANCH_CACHE_NAME);
 
     t_begin("branches_status: a branch with no chunk anywhere is unreadable "
             "and missing");
     BranchEntry ghost = {"ba9876543210", "ghost", "/nonexistent-lap-ghost",
                          "b", "t", NULL};
-    branches_status(a, T_REGDIR, &plog, &ghost, &st);
+    branches_status(a, T_REGDIR, &plog, &ghost, NULL, &st);
     ASSERT_TRUE(!st.readable);
     ASSERT_EQ_I(st.since_base, -1);
     ASSERT_EQ_S(st.state, "missing");

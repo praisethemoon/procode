@@ -48,16 +48,18 @@ intent and what it does; git keeps its normal human-scale history.
     heads           cache: per-file chain tail + snapshot byte budget
     snapshots/      cache: periodic full-content snapshots, per file
     statcache       cache: stat of every file status last found clean
+    branchcache     cache: what branch list read of each branch's history
     lock            exclusive lock file taken by writing commands
     lineage         a branch folder's id (§Branches): machine-local
     parent          a branch folder's parent path, for other tools (the
                     board): machine-local, a hint lap never reads
     branches.json   the branches started from this folder: machine-local
+    forgotten       the branches forgotten here, one id a line: machine-local
 ```
 
 - Commands find the repository by walking upward from the cwd (like git).
 - **The cache contract:** everything in `.lap/` except `log/` and the
-  three machine-local files below is a derived, disposable cache. Any of it
+  four machine-local files below is a derived, disposable cache. Any of it
   may be deleted at any time; the next writing command (or `lap rebuild`)
   reconstructs it from the log. **Machine-local state** is not derived and
   not rebuilt, and never goes through git: `lineage` makes the folder a
@@ -67,7 +69,8 @@ intent and what it does; git keeps its normal human-scale history.
   without it cannot be told from a copy or a clone of its parent's
   checkout; `branches.json` lists this folder's branches — deleted, they
   are known only by their chunks here, and their folders are no longer
-  found or tended from here. Cache
+  found or tended from here; `forgotten` keeps forgotten branches off the
+  list (§Registry) — deleted, they are listed again. Cache
   formats may change between versions with no migrations — an unrecognized
   or stale cache is rebuilt. Caches are native-endian and single-machine:
   transport a repo as its `log/` (plus working tree) and rebuild on arrival.
@@ -1197,6 +1200,14 @@ false (and `path` empty) for a branch known here only by its chunks, the counts
 merged head or `null`, `stopped` the stopped files, `stops` the same with
 the first commit not adopted in each (`[{file, at}]`), and `via` the id of
 the branch a nested one started from (`null` for this folder's own).
+
+What `list` reads of a branch's history is kept in `.lap/branchcache`, keyed
+by the branch, its last record's hash and the head last merged: the chain
+makes that name its whole history, so an entry never goes stale, and a branch
+is read again only when one of them changes. It is written as the list goes,
+so a run stopped by a caller's timeout keeps what it read. A sealed chunk
+damaged without changing the last record is `lap verify`'s to find, not
+`list`'s.
 
 `forget` drops an entry; `move` points it at a folder that holds that
 branch (else `not_that_branch`). Both are writers; an entry not in the
