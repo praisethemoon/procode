@@ -308,9 +308,9 @@ bool repo_abspath(const char *user_path, char *out, size_t outsz) {
  * in this folder's chunks, nothing is lost. Nothing else about the registry
  * is acted on, and nothing here can fail the command: hints never do.
  *
- * Only the commands that change branches call this: a gone branch that is
- * not merged stays registered, and each call then reads every branch's
- * history. */
+ * Only the commands that change branches call this, and a write about to be
+ * refused for having branches: a gone branch that is not merged stays
+ * registered, and each call then reads every branch's history. */
 void repo_prune_branches(Arena *a, Repo *r) {
     Branches reg;
     branches_load(a, r->lapdir, &reg);
@@ -340,6 +340,7 @@ void repo_prune_branches(Arena *a, Repo *r) {
             continue;
         branches_add(a, &keep, reg.v[i]);
     }
+    branch_cache_save(a, &cache, false);
     if (keep.n != reg.n)
         branches_save(a, r->lapdir, &keep);
 }

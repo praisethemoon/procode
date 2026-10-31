@@ -693,9 +693,11 @@ finding its history nowhere.
   stopped. `partly merged`: a merge stopped a file. `missing`: its folder
   is gone and it was not merged up to its head. `active`: anything else.
 - **Merged and gone → dropped silently** by the next `lap branch start`,
-  `move`, `forget` or `lap merge`, never by an ordinary write, which must
-  not pay for reading every branch's history (gone: its folder is missing,
-  or holds another branch now): its
+  `move`, `forget` or `lap merge`, or by a write that would otherwise be
+  refused as `branch_required`, so a folder whose branches are all merged
+  and gone records as before. No other write does it: they must not pay for
+  reading every branch's history (gone: its folder is missing, or holds
+  another branch now): its
   history is in this folder's chunks, nothing is lost. Everything else
   stays — an unmerged or stopped branch whose folder is gone is shown as
   `missing` until `lap branch forget` drops it or `lap branch move` points

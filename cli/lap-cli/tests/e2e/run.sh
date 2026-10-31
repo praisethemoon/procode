@@ -2989,7 +2989,7 @@ expect_grep "merged branch b (.*): nothing to adopt: it has no commits" "$LAP" m
 expect_grep '"name":"b","state":"merged"' "$LAP" branch list --json
 expect_grep "nothing new to adopt since the last merge" "$LAP" merge b
 git worktree remove --force "$BW" >/dev/null 2>&1 || fail "remove b's folder"
-"$LAP" branch forget no-such-branch >/dev/null 2>&1 # a branch command: b is pruned
+expect_ok "$LAP" session start "after the empty branch"
 expect_not_grep '"registered":true' "$LAP" branch list --json
 expect_not_grep "missing" "$LAP" branch list
 cd "$WORK"
@@ -3018,6 +3018,46 @@ git check-ignore -q .lap/branchcache || fail ".lap/branchcache is not ignored by
 git_merge_b || fail "git merge bc"
 cd "$BP" && "$LAP" merge b >/dev/null 2>&1
 expect_grep "2 commits since its base, 0 since the last merge" "$LAP" branch list
+cd "$WORK"
+
+t "a folder whose branches are all merged and gone records without --branch"
+merge_pair rg; BP="$WORK/rg-p"; BW="$WORK/rg-w"
+cd "$BW" && "$LAP" session start "work to merge" --branch b >/dev/null 2>&1
+in_branch g.txt 's/^g1$/G1/' "uppercases g1 before the merge"
+cd "$BW" && "$LAP" session end >/dev/null 2>&1
+git_merge_b || fail "git merge rg"
+cd "$BP" && "$LAP" merge b >/dev/null 2>&1
+git worktree remove --force "$BW" >/dev/null 2>&1 || fail "remove b's folder"
+grep -q '"name":"b"' .lap/branches.json || fail "the merge dropped b while its folder was there"
+# a dry run holds no lock: it is refused, and writes nothing
+printf 'new\n' > n.txt
+expect_grep "branch_required" "$LAP" commit n.txt --dry-run --no-session -i "try the fixture without branch" -b "creates n.txt for the dry run" --json
+grep -q '"name":"b"' .lap/branches.json || fail "a dry run touched the registry"
+# a plain write goes through: nothing is left that needs a name
+expect_ok "$LAP" commit n.txt --no-session -i "record a file after the merge" -b "creates n.txt in the parent"
+grep -q '"name":"b"' .lap/branches.json && fail "the merged, gone branch stayed registered"
+expect_ok "$LAP" session start "a session after the merge"
+expect_ok "$LAP" session end
+cd "$WORK"
+
+t "a stray LAP_BRANCH is ignored once the only branch is merged and gone"
+merge_pair re; BP="$WORK/re-p"; BW="$WORK/re-w"
+git_merge_b || fail "git merge re"
+cd "$BP" && "$LAP" merge b >/dev/null 2>&1
+git worktree remove --force "$BW" >/dev/null 2>&1 || fail "remove b's folder"
+printf 'e\n' > e.txt
+expect_ok env LAP_BRANCH=some-run "$LAP" commit e.txt --no-session -i "record under a run wide branch name" -b "creates e.txt while LAP_BRANCH names no line here"
+cd "$WORK"
+
+t "a gone branch that is not merged still needs --branch"
+merge_pair ru; BP="$WORK/ru-p"; BW="$WORK/ru-w"
+cd "$BW" && "$LAP" session start "work never merged" --branch b >/dev/null 2>&1
+in_branch g.txt 's/^g1$/G1/' "uppercases g1 and is never merged"
+cd "$BP" && git worktree remove --force "$BW" >/dev/null 2>&1 || fail "remove b's folder"
+printf 'u\n' > u.txt
+expect_grep "branch_required" "$LAP" commit u.txt --no-session -i "try without naming the line" -b "creates u.txt with no branch named" --json
+expect_ok "$LAP" commit u.txt --no-session --branch main -i "record with the line named" -b "creates u.txt on main as asked"
+grep -q '"name":"b"' .lap/branches.json || fail "an unmerged branch left the registry"
 cd "$WORK"
 
 t "session list --all-branches answers each branch's own sessions, in one call"

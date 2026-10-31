@@ -532,11 +532,20 @@ const char *branch_given(int32_t argc, char **argv,
     return env && env[0] ? env : NULL;
 }
 
-bool branch_check(Arena *a, const Repo *r, const char *given, bool json) {
+bool branch_check(Arena *a, Repo *r, const char *given, bool json) {
     bool is_branch = r->hist.parent[0] != '\0';
     const char *mine = is_branch ? r->hist.name : LAP_MAIN_LINEAGE;
     Branches reg;
     branches_load(a, r->lapdir, &reg);
+    /* Only branches merged and gone may be what makes this a folder with
+     * branches: drop them before refusing. Here, not on every write: it can
+     * read every branch's history. A dry run holds no lock and writes nothing. */
+    const char *env_given = getenv("LAP_BRANCH");
+    if (r->lock && !is_branch && reg.n > 0 && (!given || given == env_given) &&
+        !(given && strcmp(given, mine) == 0)) {
+        repo_prune_branches(a, r);
+        branches_load(a, r->lapdir, &reg);
+    }
     /* LAP_BRANCH is set for a whole run by orchestrators: a folder with no
      * branches at all ignores it (branch_given returns the environment's
      * own string, so it is told from a --branch by its pointer). The flag

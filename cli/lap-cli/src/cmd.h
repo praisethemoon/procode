@@ -60,7 +60,7 @@ void err_out(bool json_mode, const char *code, const char *fmt, ...);
  * branches registered, needs it (branch_required); a name that is not this
  * folder's is wrong_branch, wherever it is given. Both messages name this
  * folder's branch. False after reporting the error. */
-bool branch_check(Arena *a, const Repo *r, const char *given, bool json);
+bool branch_check(Arena *a, Repo *r, const char *given, bool json);
 /* --branch's value, else $LAP_BRANCH, else NULL. */
 const char *branch_given(int32_t argc, char **argv,
                          const char *const *value_flags);

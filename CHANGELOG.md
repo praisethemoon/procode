@@ -4,16 +4,18 @@
 
 ### lap
 
-- Commits and other writes no longer slow down when a branch's folder is gone. Each write used to read every branch's history once a registered folder went missing; on a large project that took a commit from 0.3 s to over 11 s. Merged branches whose folder is gone now leave the list at the next `lap branch start`, `move`, `forget` or `lap merge`.
-- `lap branch list` reads a branch's history only when it changed, keeping what it read in `.lap/branchcache`: 15 s became 0.25 s on the same project, after one first run.
+- Commits and other writes no longer slow down when a branch's folder is gone. Each write used to read every branch's history once a registered folder went missing; on a large project that took a commit from 0.3 s to over 11 s. A merged branch whose folder is gone now leaves the list at the next `lap branch start`, `move`, `forget` or `lap merge`, or at a write that would otherwise need `--branch` because of it.
+- `lap branch list` reads a branch's history only when it changed, keeping what it read in `.lap/branchcache`, a disposable cache that git ignores: 15 s became 0.25 s on the same project, after one first run. `lap branch list` therefore now writes that file.
 - `lap session list --all-branches --json` answers each branch's own sessions in one call.
-- `lap branch forget` keeps a branch off `lap branch list`, including one known only by its log files. Its history stays readable, and `lap branch list --all` shows it.
+- `lap branch forget` keeps a branch off `lap branch list`, including one known only by its log files. Its history stays readable, and `lap branch list --all` shows it. `forget` of such a branch used to answer `unknown_branch`; it now succeeds. What was forgotten is kept in `.lap/forgotten`, on this machine only, and `lap branch list --json` always includes those branches, with `forgotten: true`.
 - A branch whose folder is gone and whose merge stopped a file now shows as `partly merged`, not `active`.
 
 ### Board
 
 - Opening a ticket on a project with many branches is much faster: 29.5 s became 0.6 s on the same project.
 - Review decisions apply to exact Lap history. New edits require review again for affected files, while unrelated files retain their reviewed state. **Approve & close** records approval of the current session range and closes the ticket, requiring all ticket threads resolved. **Request changes** saves feedback and sets the new **changes requested** ticket state, available in filters, status selectors and Kanban. Neither action merges Git changes.
+- Toggle a review between individual edit diffs and the combined changes.
+- Review layout is tidier: the toolbar, diffs and explanations line up, rows collapse, navigation stays in view, and switching files keeps its place.
 - Seven MCP tools now let agents read review scopes and threads, comment, reply, resolve or reopen concerns, and record decisions. The explicit submission tool validates the current linked session before changing ticket status; the existing decision tool remains status-neutral. **Copy agent handoff** prepares an instruction to paste into an agent; leaving a comment never starts an agent automatically.
 - Ticket details now show the current review status, latest whole-session decision and outstanding feedback, with resolved discussion and earlier decisions available on expansion.
 - Edit comment boxes now open beneath the selected edit's controls, expanding the aligned diff/explanation row. File and line comments open beside their own context, and drafts remain separate when switching comment targets within a file.
