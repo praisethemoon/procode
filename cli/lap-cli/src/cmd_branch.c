@@ -527,6 +527,32 @@ static bool in_this_history(const Hist *h, const char *lineage) {
     return false;
 }
 
+int32_t branches_all(Arena *a, const Repo *repo, Branches *reg) {
+    branches_load_deep(a, repo->lapdir, reg);
+    const Hist *h = &repo->hist;
+    /* Branches whose chunks are here though no registry lists them: brought
+     * by git merge from another clone, or pruned once merged. Listed too,
+     * from their branch records, so their sessions and the name of what
+     * was adopted from them stay findable. */
+    int32_t nreg = reg->n;
+    const char **lins;
+    int32_t nlins = hist_lineages(a, repo->lapdir, &lins);
+    for (int32_t i = 0; i < nlins; i++) {
+        Rec br;
+        char ferr[256];
+        if (in_this_history(h, lins[i]) || branches_find(reg, lins[i]) ||
+            !hist_first_record(a, repo->lapdir, lins[i], &br, ferr,
+                               sizeof ferr) ||
+            br.type != REC_BRANCH)
+            continue;
+        BranchEntry e = {lins[i], br.name, "", br.base, br.ts, NULL};
+        if (br.parent && !in_this_history(h, br.parent))
+            e.via = br.parent; /* a branch of another branch listed here */
+        branches_add(a, reg, e);
+    }
+    return nreg;
+}
+
 static int32_t branch_list(Arena *a, int32_t argc, char **argv, bool json) {
     FlagSets fs;
     help_flag_sets("branch list", &fs);
@@ -546,28 +572,8 @@ static int32_t branch_list(Arena *a, int32_t argc, char **argv, bool json) {
         return LAP_EXIT_ERR;
     }
     Branches reg; /* with the branches started from these branches */
-    branches_load_deep(a, repo.lapdir, &reg);
+    int32_t nreg = branches_all(a, &repo, &reg);
     const Hist *h = &repo.hist;
-    /* Branches whose chunks are here though no registry lists them: brought
-     * by git merge from another clone, or pruned once merged. Listed too,
-     * from their branch records, so their sessions and the name of what
-     * was adopted from them stay findable. */
-    int32_t nreg = reg.n;
-    const char **lins;
-    int32_t nlins = hist_lineages(a, repo.lapdir, &lins);
-    for (int32_t i = 0; i < nlins; i++) {
-        Rec br;
-        char ferr[256];
-        if (in_this_history(h, lins[i]) || branches_find(&reg, lins[i]) ||
-            !hist_first_record(a, repo.lapdir, lins[i], &br, ferr,
-                               sizeof ferr) ||
-            br.type != REC_BRANCH)
-            continue;
-        BranchEntry e = {lins[i], br.name, "", br.base, br.ts, NULL};
-        if (br.parent && !in_this_history(h, br.parent))
-            e.via = br.parent; /* a branch of another branch listed here */
-        branches_add(a, &reg, e);
-    }
     StrBuf sb;
     sb_init(&sb, a);
     if (json) {

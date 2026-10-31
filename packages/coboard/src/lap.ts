@@ -147,11 +147,18 @@ export async function ticketSessions(root: string, ticket: string): Promise<LapR
         const ref = (b: Record<string, unknown>): string =>
             (count.get(String(b["name"] ?? "")) ?? 0) > 1 ? String(b["id"] ?? "") : String(b["name"] ?? "");
         const names = new Map(rows.map((b) => [String(b["id"] ?? ""), ref(b)]));
+        const all = await allBranchSessions(root, ticket);
         for (const b of rows) {
             const name = ref(b);
             const stops = Array.isArray(b["stops"]) ? (b["stops"] as { file: string; at: string }[]) : [];
             const via = typeof b["via"] === "string" ? names.get(b["via"]) : undefined;
             const more = via ? { via } : {};
+            const known = all?.get(String(b["id"] ?? ""));
+            if (known) {
+                branches.push({ name, stops, sessions: known.sessions ?? [], ...more });
+                if (known.error) errors.push(`branch ${name}: ${known.error}`);
+                continue;
+            }
             try {
                 const p = await run(root, ["session", "list", "--meta", `ticket=${ticket}`, "--branch", name]);
                 branches.push({ name, stops, sessions: (p["sessions"] as LapSession[]) ?? [], ...more });
@@ -168,6 +175,20 @@ export async function ticketSessions(root: string, ticket: string): Promise<LapR
     }
     const value = mergeSessions(main, branches);
     return errors.length ? { ok: false, value, error: errors.join("; ") } : { ok: true, value };
+}
+
+/* Every branch's own sessions of this ticket, by id, in one lap call; null
+ * from a lap before --all-branches, for the caller to ask branch by branch.
+ * A branch's own part is enough: the part it holds of its parent, the parent
+ * lists, and mergeSessions would only drop it again. */
+async function allBranchSessions(root: string, ticket: string): Promise<Map<string, { sessions?: LapSession[]; error?: string }> | null> {
+    try {
+        const p = await run(root, ["session", "list", "--meta", `ticket=${ticket}`, "--all-branches"]);
+        const rows = (p["branches"] as { id: string; sessions?: LapSession[]; error?: string }[]) ?? [];
+        return new Map(rows.map((b) => [b.id, b]));
+    } catch {
+        return null;
+    }
 }
 
 export interface BranchSessions {

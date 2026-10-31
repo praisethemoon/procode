@@ -108,6 +108,8 @@ static const HelpFlag F_SESSION[] = {
      "ticket=T-12; on list: keep the sessions carrying it"},
     {"--branch", NULL, "<name>",
      "on start: as for commit; on list: that branch's sessions"},
+    {"--all-branches", NULL, NULL,
+     "on list, with --json: each branch's own sessions, in one call"},
     JSON_FLAG,
     END};
 
@@ -136,6 +138,8 @@ static const HelpFlag F_SESSION_LIST[] = {
     {"--meta", NULL, "key=value",
      "only the sessions carrying every given pair (repeatable)"},
     {"--branch", NULL, "<name>", "that branch's sessions"},
+    {"--all-branches", NULL, NULL,
+     "with --json: each branch's own sessions, in one call"},
     JSON_FLAG,
     END};
 
@@ -229,7 +233,8 @@ const HelpCmd HELP_CMDS[] = {
      "close the active session, with an optional summary of how it went",
      F_SESSION_END, NULL, false},
     {"session list", NULL,
-     "session list [--meta key=value]... [--branch <name>] [--json]",
+     "session list [--meta key=value]... [--branch <name> | --all-branches]\n"
+     "[--json]",
      "every session with its commit count",
      F_SESSION_LIST, NULL, false},
     {"session current", NULL, "session current [--json]",

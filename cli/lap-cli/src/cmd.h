@@ -88,6 +88,10 @@ bool branch_folder_is(Arena *a, const char *path, const char *id);
  * NULL, or this folder's own branch, changes nothing. False after
  * reporting unknown_branch. */
 bool repo_view_branch(Arena *a, Repo *r, const char *name, bool json);
+/* Every branch this folder can name: those registered here and under its
+ * branches, then those only their chunks know. Returns how many came from
+ * the registries. */
+int32_t branches_all(Arena *a, const Repo *repo, Branches *reg);
 
 /* A session named on a command line: "S<n>", this folder's own, or
  * "<branch>/S<n>", that branch's (its name or id). *sid is the id to look

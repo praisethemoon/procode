@@ -1209,6 +1209,13 @@ so a run stopped by a caller's timeout keeps what it read. A sealed chunk
 damaged without changing the last record is `lap verify`'s to find, not
 `list`'s.
 
+`lap session list --all-branches` (with `--json`, not with `--branch`, and
+`--meta` as usual) answers `{ok, branches: [{id, sessions, error?}]}`, one
+entry for every branch `list` can show. Each holds only that branch's own
+sessions, read from its own chunks: what it holds of its parent is the
+parent's to list. A branch that cannot be read has `error`, and the others
+are answered.
+
 `forget` drops an entry; `move` points it at a folder that holds that
 branch (else `not_that_branch`). Both are writers; an entry not in the
 registry is `unknown_branch`, but for `forget` of a branch known by its

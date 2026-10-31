@@ -56,6 +56,117 @@ static bool meta_match(const Rec *st, const Rec *want) {
     return true;
 }
 
+/* How the session starting at record i ended, and its commits. */
+static int32_t session_facts(const RecLog *log, int32_t i, const char **end_ts,
+                             const Rec **end_rec) {
+    const Rec *st = &log->v[i];
+    int32_t commits = 0;
+    for (int32_t j = i + 1; j < log->count; j++) {
+        if (log->v[j].type == REC_SESSION_END &&
+            strcmp(log->v[j].id, st->id) == 0) {
+            *end_ts = log->v[j].ts;
+            *end_rec = &log->v[j];
+            break;
+        }
+        if (log->v[j].type == REC_COMMIT && log->v[j].session &&
+            strcmp(log->v[j].session, st->id) == 0)
+            commits++;
+    }
+    return commits;
+}
+
+static void session_json(Arena *a, StrBuf *sb, const Rec *st,
+                         const char *end_ts, const Rec *end_rec,
+                         int32_t commits, bool active) {
+    sb_printf(sb, "{\"id\":\"%s\",\"ref\":\"%s\",\"hash\":\"%s\"", st->id,
+              session_ref(a, st->lineage, st->id), st->hash);
+    if (st->from)
+        sb_printf(sb, ",\"from\":\"%s\"", st->from);
+    sb_puts(sb, ",\"msg\":");
+    json_escape_c(sb, st->msg);
+    sb_printf(sb, ",\"started\":\"%s\"", st->ts);
+    if (end_ts)
+        sb_printf(sb, ",\"ended\":\"%s\"", end_ts);
+    else
+        sb_puts(sb, ",\"ended\":null");
+    sb_printf(sb, ",\"commits\":%d,\"active\":%s", commits,
+              active ? "true" : "false");
+    rec_meta_json(sb, st);
+    rec_summary_json(sb, end_rec);
+    sb_putc(sb, '}');
+}
+
+/* One branch's own sessions, from its own chunks: the part it holds of its
+ * parent is the parent's to list, and reading it for every branch is what
+ * would make this slow. False with err when they cannot be read. */
+static bool branch_sessions(Arena *a, const Repo *repo, const BranchEntry *e,
+                            const Rec *filter, StrBuf *sb, char *err,
+                            size_t errsz) {
+    Hist h;
+    char lapdir[LAP_PATH_MAX];
+    snprintf(lapdir, sizeof lapdir, "%s/%s", e->path, LAP_DIR);
+    if (!(e->path[0] && branch_folder_is(a, e->path, e->id)
+              ? hist_open_folder(a, lapdir, &h, err, errsz)
+              : hist_open_lineage(a, repo->lapdir, e->id, &h, err, errsz)))
+        return false;
+    int32_t own = 0;
+    while (own < h.n && strcmp(h.v[own].lineage, e->id) != 0)
+        own++;
+    if (own == h.n)
+        return true;
+    char *data;
+    RecLog log;
+    size_t len = (size_t)(h.size - h.v[own].start);
+    if (!hist_read(a, &h, h.v[own].start, len, &data) ||
+        !rec_log_parse(a, data, len, NULL, NULL, &log, err, errsz))
+        return false;
+    int32_t printed = 0;
+    for (int32_t i = 0; i < log.count; i++) {
+        Rec *st = &log.v[i];
+        if (st->type != REC_SESSION_START || !meta_match(st, filter))
+            continue;
+        st->lineage = hist_label(&h, own);
+        const char *end_ts = NULL;
+        const Rec *end_rec = NULL;
+        int32_t commits = session_facts(&log, i, &end_ts, &end_rec);
+        if (printed++)
+            sb_putc(sb, ',');
+        session_json(a, sb, st, end_ts, end_rec, commits,
+                     !end_ts && !st->from);
+    }
+    return true;
+}
+
+/* --all-branches: each branch's own matching sessions, in one process. */
+static int32_t session_list_all(Arena *a, const Repo *repo, const Rec *filter) {
+    Branches reg;
+    branches_all(a, repo, &reg);
+    StrBuf sb;
+    sb_init(&sb, a);
+    sb_puts(&sb, "{\"ok\":true,\"branches\":[");
+    Arena *ra = arena_new(1 << 20); /* one branch's records at a time */
+    for (int32_t i = 0; i < reg.n; i++) {
+        const BranchEntry *e = &reg.v[i];
+        arena_reset(ra);
+        sb_printf(&sb, "%s{\"id\":\"%s\",\"sessions\":[", i ? "," : "", e->id);
+        char err[512];
+        size_t mark = sb.len;
+        bool read = branch_sessions(ra, repo, e, filter, &sb, err, sizeof err);
+        if (!read)
+            sb.len = mark; /* what was written of a branch that failed */
+        sb_putc(&sb, ']');
+        if (!read) {
+            sb_puts(&sb, ",\"error\":");
+            json_escape_c(&sb, err);
+        }
+        sb_putc(&sb, '}');
+    }
+    arena_free(ra);
+    sb_puts(&sb, "]}");
+    puts(sb_finish(&sb));
+    return LAP_EXIT_OK;
+}
+
 static int32_t session_list(Arena *a, Repo *repo, bool json,
                             const Rec *filter) {
     RecLog log;
@@ -78,18 +189,7 @@ static int32_t session_list(Arena *a, Repo *repo, bool json,
             continue;
         const char *end_ts = NULL;
         const Rec *end_rec = NULL;
-        int32_t commits = 0;
-        for (int32_t j = i + 1; j < log.count; j++) {
-            if (log.v[j].type == REC_SESSION_END &&
-                strcmp(log.v[j].id, st->id) == 0) {
-                end_ts = log.v[j].ts;
-                end_rec = &log.v[j];
-                break;
-            }
-            if (log.v[j].type == REC_COMMIT && log.v[j].session &&
-                strcmp(log.v[j].session, st->id) == 0)
-                commits++;
-        }
+        int32_t commits = session_facts(&log, i, &end_ts, &end_rec);
         /* another branch's history (--branch): its open session is its
          * active one, whatever this folder has open */
         bool active = repo->foreign
@@ -99,22 +199,7 @@ static int32_t session_list(Arena *a, Repo *repo, bool json,
         if (json) {
             if (printed)
                 sb_putc(&sb, ',');
-            sb_printf(&sb, "{\"id\":\"%s\",\"ref\":\"%s\",\"hash\":\"%s\"",
-                      st->id, session_ref(a, st->lineage, st->id), st->hash);
-            if (st->from)
-                sb_printf(&sb, ",\"from\":\"%s\"", st->from);
-            sb_puts(&sb, ",\"msg\":");
-            json_escape_c(&sb, st->msg);
-            sb_printf(&sb, ",\"started\":\"%s\"", st->ts);
-            if (end_ts)
-                sb_printf(&sb, ",\"ended\":\"%s\"", end_ts);
-            else
-                sb_puts(&sb, ",\"ended\":null");
-            sb_printf(&sb, ",\"commits\":%d,\"active\":%s", commits,
-                      active ? "true" : "false");
-            rec_meta_json(&sb, st);
-            rec_summary_json(&sb, end_rec);
-            sb_putc(&sb, '}');
+            session_json(a, &sb, st, end_ts, end_rec, commits, active);
         } else {
             sb_field(&sb, active ? S_ACTIVE : S_SESSION,
                      session_ref(a, st->lineage, st->id), 6);
@@ -231,6 +316,15 @@ int32_t cmd_session(Arena *a, int32_t argc, char **argv) {
         }
         rc = LAP_EXIT_OK;
     } else if (strcmp(sub, "list") == 0) {
+        if (has_flag(argc, argv, value_flags, "--all-branches")) {
+            if (!json || flag_value(argc, argv, value_flags, "--branch")) {
+                err_out(json, "usage",
+                        "--all-branches needs --json, and not --branch");
+                goto done;
+            }
+            rc = session_list_all(a, &repo, &meta);
+            goto done;
+        }
         /* on list, --branch reads that branch's sessions, as on log */
         if (!repo_view_branch(a, &repo,
                               flag_value(argc, argv, value_flags, "--branch"),

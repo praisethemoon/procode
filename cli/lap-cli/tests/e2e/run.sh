@@ -3020,6 +3020,27 @@ cd "$BP" && "$LAP" merge b >/dev/null 2>&1
 expect_grep "2 commits since its base, 0 since the last merge" "$LAP" branch list
 cd "$WORK"
 
+t "session list --all-branches answers each branch's own sessions, in one call"
+merge_pair ab; BP="$WORK/ab-p"; BW="$WORK/ab-w"
+cd "$BP" && "$LAP" session start "T-5: on the parent" --branch main --meta ticket=T-5 >/dev/null 2>&1
+"$LAP" session end >/dev/null 2>&1
+cd "$BW" && "$LAP" session start "T-5: on the branch" --branch b --meta ticket=T-5 >/dev/null 2>&1
+in_branch g.txt 's/^g1$/G1/' "uppercases g1 for the all-branches list"
+cd "$BP" || exit 1
+OUT=$("$LAP" session list --meta ticket=T-5 --all-branches --json)
+case "$OUT" in *'T-5: on the branch'*) ;; *) fail "the branch's session is missing: $OUT" ;; esac
+case "$OUT" in *'"active":true'*) ;; *) fail "the branch's open session is not active: $OUT" ;; esac
+case "$OUT" in *'T-5: on the parent'*) fail "a branch listed its parent's session: $OUT" ;; esac
+case "$OUT" in *'"commits":1'*) ;; *) fail "the session's commit is not counted: $OUT" ;; esac
+expect_not_grep "T-5" "$LAP" session list --meta ticket=T-6 --all-branches --json
+expect_grep "needs --json" "$LAP" session list --all-branches
+expect_grep "usage" "$LAP" session list --all-branches --branch b --json
+# one branch that cannot be read is named, and the rest still answer
+chunk=$(ls "$BW"/.lap/log/*.000001.jsonl | grep -v main | head -1)
+printf 'not a record\n' >> "$chunk"
+expect_grep '"sessions":\[\],"error":' "$LAP" session list --meta ticket=T-5 --all-branches --json
+cd "$WORK"
+
 t "an empty flag value is refused as a missing one"
 mkdir -p "$WORK/ev1" && cd "$WORK/ev1" && "$LAP" init >/dev/null 2>&1
 printf 'a\n' > a.txt

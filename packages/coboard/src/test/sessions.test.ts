@@ -148,6 +148,14 @@ test("ticketSessions: through lap, before a merge, after it, and partly merged",
         // before any merge: this folder's session, then one per branch
         let r = await ticketSessions(parent, "T-1");
         assert.equal(r.ok, true, r.error);
+        // a lap from before --all-branches: the same answer, branch by branch
+        if (process.platform !== "win32") {
+            const older = path.join(root, "older-lap");
+            fs.writeFileSync(older, `#!/bin/sh\nfor a in "$@"; do [ "$a" = --all-branches ] && { echo '{"ok":false,"error":"usage"}'; exit 1; }; done\nexec '${LAP}' "$@"\n`, { mode: 0o755 });
+            process.env["LAP_BIN"] = older;
+            assert.deepEqual(await ticketSessions(parent, "T-1"), r);
+            process.env["LAP_BIN"] = LAP;
+        }
         assert.deepEqual(r.value.map((x) => `${x.branch ?? "main"}:${x.msg}`), [
             "main:T-1: before the branch",
             "feat:T-1: work in feat",
