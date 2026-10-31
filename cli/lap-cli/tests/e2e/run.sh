@@ -3296,6 +3296,17 @@ cd "$BP" && printf '{"branches":[]}\n' > .lap/branches.json
 expect_grep "^b  *active  *(not registered here: its chunks are)$" "$LAP" branch list
 expect_grep '"name":"b","state":"active","present":false,"path":"","registered":false' "$LAP" branch list --json
 expect_grep "T-8: work from elsewhere" "$LAP" session list --branch b --meta ticket=T-8
+# forgotten: off the list, its history as readable as before, and the board's JSON keeps it
+expect_grep "forgot branch b" "$LAP" branch forget b
+expect_not_grep "^b " "$LAP" branch list
+expect_grep "^1 forgotten: --all shows it$" "$LAP" branch list
+expect_grep "^b  *active  *(not registered here: its chunks are) (forgotten)$" "$LAP" branch list --all
+expect_grep '"registered":false,"forgotten":true' "$LAP" branch list --json
+expect_grep "T-8: work from elsewhere" "$LAP" session list --branch b --meta ticket=T-8
+expect_grep "forgot branch b" "$LAP" branch forget b
+[ "$(grep -c . .lap/forgotten)" = 1 ] || fail "forget twice wrote the branch twice"
+git check-ignore -q .lap/forgotten || fail ".lap/forgotten is not ignored by git"
+rm .lap/forgotten
 expect_grep "adopted 1 of 1" "$LAP" merge b
 expect_grep "^b  *merged" "$LAP" branch list
 cd "$WORK"

@@ -10,6 +10,7 @@
 #include "rec.h"
 
 #define LAP_BRANCHES_NAME "branches.json"
+#define LAP_FORGOTTEN_NAME "forgotten"
 
 typedef struct {
     const char *id;      /* the branch's lineage, 12 hex digits */
@@ -38,6 +39,12 @@ void branches_load(Arena *a, const char *lapdir, Branches *out);
 void branches_load_deep(Arena *a, const char *lapdir, Branches *out);
 /* Writes lapdir/branches.json atomically. */
 bool branches_save(Arena *a, const char *lapdir, const Branches *b);
+/* Whether lap branch forget named this lineage in this folder: one id a line
+ * in lapdir/forgotten, this machine's like the registry. A branch with
+ * chunks here stays known by them; this only keeps it off the list. */
+bool branches_forgotten(Arena *a, const char *lapdir, const char *id);
+/* Adds id to that file. */
+bool branches_remember_forgotten(Arena *a, const char *lapdir, const char *id);
 /* The entry whose id or name is key, or NULL. */
 const BranchEntry *branches_find(const Branches *b, const char *key);
 void branches_add(Arena *a, Branches *b, BranchEntry e);

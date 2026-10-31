@@ -15,6 +15,8 @@
 #define END {NULL, NULL, NULL, NULL}
 
 static const HelpFlag F_JSON_ONLY[] = {JSON_FLAG, END};
+static const HelpFlag F_BRANCH_LIST[] = {
+    {"--all", NULL, NULL, "also the branches forgotten here"}, JSON_FLAG, END};
 
 static const HelpFlag F_COMMIT[] = {
     {"-i", "--intent", "\"intent\"", "why the edit exists"},
@@ -156,6 +158,7 @@ static const HelpFlag F_RR[] = {
 
 static const HelpFlag F_BRANCH[] = {
     {"--from", NULL, "<folder>", "on start: the folder this branch starts from"},
+    {"--all", NULL, NULL, "on list: also the branches forgotten here"},
     JSON_FLAG,
     END};
 
@@ -248,12 +251,13 @@ const HelpCmd HELP_CMDS[] = {
      "make this folder a branch of another: its own line of history from\n"
      "that folder's head",
      F_BRANCH_START, NULL, false},
-    {"branch list", NULL, "branch list [--json]",
+    {"branch list", NULL, "branch list [--all] [--json]",
      "the branches started from this folder: active, merged, partly\n"
      "merged, missing",
-     F_JSON_ONLY, NULL, false},
+     F_BRANCH_LIST, NULL, false},
     {"branch forget", NULL, "branch forget <branch> [--json]",
-     "drop a branch from this folder's list", F_JSON_ONLY, NULL, false},
+     "drop a branch from this folder's list; its history stays readable",
+     F_JSON_ONLY, NULL, false},
     {"branch move", NULL, "branch move <branch> <path> [--json]",
      "record that a branch's folder now lives at <path>", F_JSON_ONLY, NULL,
      false},

@@ -226,7 +226,7 @@ with amendments needs this version of lap or later.
 | `lap rebuild` | reconstruct every cache from the log (`--verify`: fail on a broken chain) |
 | `lap branch start [name] --from <folder>` | make this folder a branch of another: its own line of history from that folder's head |
 | `lap branch list` | the branches started here (and those known only by chunks git brought): active, merged, partly merged, missing |
-| `lap branch forget <branch>` / `move <branch> <path>` | tend that list when a branch's folder is gone or moved |
+| `lap branch forget <branch>` / `move <branch> <path>` | tend that list when a branch's folder is gone or moved; a forgotten branch's history stays readable, and `lap branch list --all` shows it |
 | `lap merge <branch>` | after `git merge` brought a branch's code, adopt its history here (`--dry-run`, `--copy-from-folder`) |
 
 Where branches exist, `commit`, `amend` and `session start` take

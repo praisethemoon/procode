@@ -716,9 +716,16 @@ finding its history nowhere.
   started it, or dropped once merged and gone — is listed too, after the
   registered ones, from its branch record: `registered: false`, no path,
   never `missing` (no folder of it is known here; one not merged is
-  `active`), and `via` its parent when that is another branch listed here.
-  Its sessions read with `--branch`, and the sessions adopted from it keep
-  its name.
+  `active`, and one whose merge stopped a file `partly merged`), and `via`
+  its parent when that is another branch listed here. Its sessions read
+  with `--branch`, and the sessions adopted from it keep its name.
+- **Forgotten.** `lap branch forget` of a branch with chunks here also
+  writes its id to `.lap/forgotten`, machine-local like the registry, and
+  takes a branch known only by its chunks. The text list then leaves it
+  out, naming how many it left out; `--all` shows them, marked. The JSON
+  always holds them, with `forgotten: true`, so what reads tickets' sessions
+  is unchanged. Its chunks are never touched: `log`, `rr` and `--branch`
+  read it as before.
 
 ### Not in this version
 
@@ -1176,7 +1183,7 @@ the path's text. The start holds this folder's lock throughout (making
 parent's from its checks to its registration, so of two starts in one
 folder exactly one succeeds and the other is `already_branch`.
 
-### `lap branch list`, `lap branch forget <branch>`, `lap branch move <branch> <path>`
+### `lap branch list [--all]`, `lap branch forget <branch>`, `lap branch move <branch> <path>`
 `list` shows, in a branch folder, its own name, id, parent and base, then
 each branch this folder started (§Registry), and under each the branches
 started from it, indented: its name, state and last known path (`(gone)`
@@ -1193,7 +1200,8 @@ the branch a nested one started from (`null` for this folder's own).
 
 `forget` drops an entry; `move` points it at a folder that holds that
 branch (else `not_that_branch`). Both are writers; an entry not in the
-registry is `unknown_branch`.
+registry is `unknown_branch`, but for `forget` of a branch known by its
+chunks here (§Registry).
 
 ### `lap merge <branch> [--dry-run] [--copy-from-folder]`
 Adopts a branch's history into this folder's (§Branches → Merging).

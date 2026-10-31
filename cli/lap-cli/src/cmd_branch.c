@@ -533,6 +533,7 @@ static int32_t branch_list(Arena *a, int32_t argc, char **argv, bool json) {
     const char *const *bool_flags = fs.bools;
     if (!flags_known(argc, argv, NULL, bool_flags))
         return LAP_EXIT_ERR;
+    bool all = has_flag(argc, argv, NULL, "--all");
     Repo repo;
     char err[512];
     if (!repo_open(a, &repo, false, err, sizeof err)) {
@@ -590,6 +591,7 @@ static int32_t branch_list(Arena *a, int32_t argc, char **argv, bool json) {
                   h->name, h->lineage, pname, h->base);
     }
     int32_t listed = 0; /* entries shown */
+    int32_t hidden = 0; /* forgotten, left out of the text */
     /* each nested branch right under the branch it started from */
     int32_t *order =
         (int32_t *)arena_alloc(a, (size_t)(reg.n ? reg.n : 1) * sizeof(int32_t));
@@ -625,7 +627,14 @@ static int32_t branch_list(Arena *a, int32_t argc, char **argv, bool json) {
          * is going on elsewhere */
         bool registered = i < nreg;
         if (!registered && strcmp(st.state, "missing") == 0)
-            st.state = "active";
+            st.state = st.nstopped ? "partly merged" : "active";
+        /* JSON keeps them: the board reads a ticket's sessions through it */
+        bool forgotten =
+            !registered && branches_forgotten(a, repo.lapdir, e->id);
+        if (forgotten && !json && !all) {
+            hidden++;
+            continue;
+        }
         int32_t depth = 0; /* how many branches it is below this folder */
         for (const BranchEntry *p = via; p && depth < 32;
              p = p->via ? branches_find(&reg, p->via) : NULL)
@@ -639,6 +648,8 @@ static int32_t branch_list(Arena *a, int32_t argc, char **argv, bool json) {
                       st.state, st.present ? "true" : "false");
             json_escape_c(&sb, e->path);
             sb_printf(&sb, ",\"registered\":%s", registered ? "true" : "false");
+            if (forgotten)
+                sb_puts(&sb, ",\"forgotten\":true");
             sb_printf(&sb, ",\"base\":\"%s\",\"started\":\"%s\"", e->base,
                       e->started);
             if (st.readable)
@@ -674,6 +685,8 @@ static int32_t branch_list(Arena *a, int32_t argc, char **argv, bool json) {
                   registered ? e->path : "(not registered here: its chunks "
                                          "are)",
                   st.present || !registered ? "" : " (gone)");
+        if (forgotten)
+            sb_puts(&sb, " (forgotten)");
         if (via)
             sb_printf(&sb, "  (from %s)", via->name);
         sb_putc(&sb, '\n');
@@ -700,9 +713,30 @@ static int32_t branch_list(Arena *a, int32_t argc, char **argv, bool json) {
     } else {
         if (listed == 0 && !h->parent[0])
             sb_puts(&sb, "no branches started from this folder\n");
+        if (hidden)
+            sb_printf(&sb, "%d forgotten: --all shows %s\n", hidden,
+                      hidden == 1 ? "it" : "them");
         fputs(sb_finish(&sb), stdout);
     }
     return LAP_EXIT_OK;
+}
+
+/* The lineage of a branch known here only by its chunks, by id or name;
+ * NULL when there is none. */
+static const char *chunk_branch(Arena *a, const Repo *repo, const char *key) {
+    const char **lins;
+    int32_t nlins = hist_lineages(a, repo->lapdir, &lins);
+    for (int32_t i = 0; i < nlins; i++) {
+        Rec br;
+        char ferr[256];
+        if (!in_this_history(&repo->hist, lins[i]) &&
+            hist_first_record(a, repo->lapdir, lins[i], &br, ferr,
+                              sizeof ferr) &&
+            br.type == REC_BRANCH &&
+            (strcmp(lins[i], key) == 0 || strcmp(br.name, key) == 0))
+            return lins[i];
+    }
+    return NULL;
 }
 
 /* forget and move: the registry changed under the lock. */
@@ -732,9 +766,26 @@ static int32_t branch_edit(Arena *a, int32_t argc, char **argv, bool json,
     branches_load(a, repo.lapdir, &reg);
     BranchEntry *e = (BranchEntry *)branches_find(&reg, key);
     char path[LAP_PATH_MAX];
-    if (!e) {
+    /* forget also takes a branch only its chunks know: nothing to drop from
+     * the registry, but it leaves the list */
+    const char *chunks = chunk_branch(a, &repo, e ? e->id : key);
+    if (!e && (move || !chunks)) {
         err_out(json, "unknown_branch",
                 "no branch %s in this folder's registry", key);
+        goto done;
+    }
+    if (!move && chunks &&
+        !branches_remember_forgotten(a, repo.lapdir, chunks)) {
+        err_out(json, "io_error", "cannot write %s/%s", repo.lapdir,
+                LAP_FORGOTTEN_NAME);
+        goto done;
+    }
+    if (!e) {
+        if (json)
+            printf("{\"ok\":true}\n");
+        else
+            printf("forgot branch %s\n", key);
+        rc = LAP_EXIT_OK;
         goto done;
     }
     if (move) {

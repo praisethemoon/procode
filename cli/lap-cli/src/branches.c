@@ -187,6 +187,37 @@ const BranchStatus *branches_status_nearer(const BranchStatus *via,
     return merge_rank(here) > merge_rank(via) ? here : via;
 }
 
+bool branches_forgotten(Arena *a, const char *lapdir, const char *id) {
+    char path[LAP_PATH_MAX];
+    snprintf(path, sizeof path, "%s/%s", lapdir, LAP_FORGOTTEN_NAME);
+    char *data;
+    size_t len;
+    if (!plat_read_file(a, path, &data, &len))
+        return false;
+    size_t n = strlen(id);
+    for (const char *p = data; (p = strstr(p, id)) != NULL; p += n) {
+        if ((p == data || p[-1] == '\n') && (p[n] == '\n' || p[n] == '\0'))
+            return true;
+    }
+    return false;
+}
+
+bool branches_remember_forgotten(Arena *a, const char *lapdir, const char *id) {
+    if (branches_forgotten(a, lapdir, id))
+        return true;
+    char path[LAP_PATH_MAX];
+    snprintf(path, sizeof path, "%s/%s", lapdir, LAP_FORGOTTEN_NAME);
+    char *data = NULL;
+    size_t len = 0;
+    StrBuf sb;
+    sb_init(&sb, a);
+    if (plat_read_file(a, path, &data, &len))
+        sb_puts(&sb, data);
+    sb_printf(&sb, "%s\n", id);
+    size_t total = sb.len;
+    return plat_write_file_atomic(path, sb_finish(&sb), total);
+}
+
 const BranchEntry *branches_find(const Branches *b, const char *key) {
     for (int32_t i = 0; i < b->n; i++) {
         if (strcmp(b->v[i].id, key) == 0 || strcmp(b->v[i].name, key) == 0)

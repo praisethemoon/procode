@@ -49,6 +49,14 @@ test("branch list JSON becomes rows, with a stopped file's commit from the merge
     assert.equal(rows[1].present, false);
 });
 
+test("a forgotten branch is not a row", () => {
+    const list = { ok: true, self: null, branches: [
+        { id: "aaa", name: "kept", state: "active", present: false, path: "", registered: false },
+        { id: "bbb", name: "gone", state: "active", present: false, path: "", registered: false, forgotten: true },
+    ] };
+    assert.deepEqual(parseBranchList(list).map((r) => r.name), ["kept"]);
+});
+
 test("a branch known only by its chunks here is a row too, marked unregistered", () => {
     const rows = parseBranchList({
         ok: true,

@@ -53,6 +53,7 @@ export function parseBranchList(out: unknown, log: LapLog | null = null): Branch
     const rows: BranchRow[] = [];
     for (const b of o.branches as Record<string, unknown>[]) {
         if (!b || typeof b["id"] !== "string" || typeof b["name"] !== "string") continue;
+        if (b["forgotten"] === true) continue; /* lap branch forget: off the list */
         const id = b["id"] as string;
         const at = (file: string): string | null => {
             let found: string | null = null;
