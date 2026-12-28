@@ -3,7 +3,7 @@ name: tickets
 description: The workflow for working a ticket in this repository — coboard board, lap session, git — from picking it up to closing it. Use whenever you start, continue or finish work on a board ticket (T-<n>), or the user asks you to work on tickets.
 compatibility: Requires the coboard MCP server, the lap CLI (cli/lap-cli) and git.
 metadata:
-  version: "5"
+  version: "6"
 ---
 
 # tickets — one ticket, start to finish
@@ -19,6 +19,18 @@ Three records follow every piece of work, and they point at each other:
 
 The lap skill covers lap itself, including where it is (`~/.procode/bin/lap`
 with procode installed, else `lap` on PATH); this is the loop around it.
+
+## Independent code review
+
+When a ticket has `reviewRequired`, use the codereview MCP server before
+closing. Call `review_request` with the ticket, worktree if needed, and
+target branch as base for committed changes. Include new untracked source
+files explicitly. Check the scope, acceptance criteria and engineering
+guidelines, then answer each question. Fix gaps before `review_submit`.
+Poll `review_get` by ID until the review finishes. An audit can be wrong.
+Verify every finding independently against the code, requirements and tests.
+After revisions request a fresh review. Never disable a required review
+or force completion. Leave the ticket for review if approval is missing.
 
 ## Review feedback
 

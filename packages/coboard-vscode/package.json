@@ -40,6 +40,7 @@
       ]
     },
     "commands": [
+      { "command": "coboard.configureReviewers", "title": "Configure Code Reviewers", "category": "Board" },
       { "command": "coboard.newEpic", "title": "New Epic", "category": "Board", "icon": "$(add)" },
       { "command": "coboard.newMilestone", "title": "New Milestone", "category": "Board", "icon": "$(milestone)" },
       { "command": "coboard.newTicket", "title": "New Ticket", "category": "Board", "icon": "$(new-file)" },

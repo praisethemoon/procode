@@ -15,6 +15,7 @@ export interface Summary {
     readonly epic?: string;
     readonly milestone?: string | null;
     readonly size?: string | null;
+    readonly category?: string | null;
     readonly priority?: string;
     readonly assignee?: string | null;
     readonly labels?: readonly string[];
@@ -41,6 +42,7 @@ export function summarize(item: Item): Summary {
             epic: item.epic,
             milestone: item.milestone,
             size: item.size,
+            ...(item.category ? { category: item.category } : {}),
             priority: item.priority,
             assignee: item.assignee,
             labels: item.labels,
@@ -121,6 +123,7 @@ export interface Filter {
     milestone?: string | null;
     assignee?: string | null;
     label?: string | null;
+    category?: string | null;
     limit?: number | null;
     /* Archived items are left out unless asked for. */
     archived?: ArchivedMode | null;
@@ -152,6 +155,7 @@ function keep(item: Item, f: Filter): boolean {
     if (f.assignee) {
         if (item.kind !== "ticket" || (item.assignee ?? "").toLowerCase() !== f.assignee.trim().toLowerCase()) return false;
     }
+    if (f.category && (item.kind !== "ticket" || item.category !== f.category)) return false;
     if (f.label) {
         if (item.kind !== "ticket" || !item.labels.includes(f.label.trim().toLowerCase())) return false;
     }

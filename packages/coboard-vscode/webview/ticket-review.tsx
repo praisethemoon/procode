@@ -28,12 +28,12 @@ export function TicketReview(props: { status: string; data?: TicketReviewData })
     const { latest, previous, open, resolved } = ticketReviewSummary(props.data);
     return <section className="cb-section cb-review-decision" aria-label="Ticket review">
         <div className="cb-section-head">
-            <h3>Review</h3>
+            <h3>Lap review</h3>
             <StatusBadge status={props.status} />
             <Button size="sm" variant="secondary" onClick={() => {
                 const work = document.getElementById("ticket-work");
                 work?.scrollIntoView({ behavior: "smooth", block: "start" }); work?.focus({ preventScroll: true });
-            }}>Review sessions</Button>
+            }}>Lap sessions</Button>
         </div>
         {latest ? <><p className="cb-muted">Latest review decision</p><Decision value={latest} /></> :
             <p className="cb-muted">No whole-session review decision recorded.</p>}

@@ -28,7 +28,7 @@ import { applyReviewEvent, emptyReviews, reviewKey, reviewTarget, reviewText, ty
 
 import {
     Archived,
-    ArchivedMode,
+    ArchivedMode, CATEGORIES, CodeSession,
     Comment,
     Epic,
     Item,
@@ -50,6 +50,7 @@ export const LOG_FILE = "log.jsonl";
 export class BoardError extends Error {
     constructor(
         readonly code:
+            | "review_required"
             | "not_found"
             | "invalid"
             | "in_use"
@@ -181,6 +182,9 @@ function isDir(p: string): boolean {
 }
 
 export interface Fields {
+    category?: string | null;
+    acceptanceCriteria?: readonly string[];
+    reviewRequired?: boolean;
     title?: string;
     description?: string;
     status?: string;
@@ -200,6 +204,40 @@ export interface CreateInput extends Fields {
 export interface Placement {
     epic?: string | null;
     milestone?: string | null;
+}
+
+function requirements(fields: Fields) {
+    const { category, acceptanceCriteria, reviewRequired } = fields;
+    if (category != null && !CATEGORIES.some(c => c === category)) throw new BoardError("invalid", "unknown ticket category");
+    if (reviewRequired !== undefined && typeof reviewRequired !== "boolean") throw new BoardError("invalid", "reviewRequired must be boolean");
+    if (acceptanceCriteria !== undefined && (!Array.isArray(acceptanceCriteria) ||
+        acceptanceCriteria.some(c => typeof c !== "string" || !c.trim()))) throw new BoardError("invalid", "expected non-empty acceptance criteria");
+    return {
+        ...(category !== undefined ? { category: category as Ticket["category"] } : {}),
+        ...(reviewRequired !== undefined ? { reviewRequired } : {}),
+        ...(acceptanceCriteria !== undefined ? { acceptanceCriteria: acceptanceCriteria.map(c => c.trim()) } : {}),
+    };
+}
+
+function changedRequirements(a: Ticket, b: Ticket) {
+    return (["title", "category", "description", "acceptanceCriteria"] as const)
+        .some(k => JSON.stringify(a[k]) !== JSON.stringify(b[k]));
+}
+
+// Derive freshness on replay without rewriting the original review event.
+function carryReviews(previous: Ticket, next: Ticket): Ticket {
+    const sessions = previous.codeReviews;
+    if (!sessions?.length) return next;
+    const latest = sessions.at(-1)!;
+    const resumed = previous.status !== next.status && (previous.status === "done" || !["review", "done"].includes(next.status));
+    if (latest.outcome === "approved" && (resumed || changedRequirements(previous, next)))
+        return { ...next, codeReviews: [...sessions.slice(0, -1), { ...latest, outcome: "outdated" }] };
+    return { ...next, codeReviews: sessions };
+}
+
+export function requireApproval(ticket: Ticket) {
+    if (ticket.reviewRequired && ticket.codeReviews?.at(-1)?.outcome !== "approved")
+        throw new BoardError("review_required", ticket.id + " requires an approved code review before completion. Request review or ask the user to force completion in VS Code.");
 }
 
 interface State {
@@ -277,16 +315,30 @@ export class Board {
                 const decision = rec.decision as ReviewDecision;
                 const ticket = st.items.get(decision.ticket);
                 if (ticket?.kind === "ticket" && (decision.ticketStatus === "done" || decision.ticketStatus === "changes_requested")) {
-                    st.items.set(ticket.id, { ...ticket, status: decision.ticketStatus, updated: decision.at });
+                    st.items.set(ticket.id, carryReviews(ticket, { ...ticket, status: decision.ticketStatus, updated: decision.at }));
                 }
             }
-            if (rec["op"] === "put") {
+            if (rec.op === "code_review") {
+                const item = st.items.get(String(rec.ticket));
+                if (item?.kind !== "ticket") continue;
+                const session = rec.session as CodeSession;
+                const sessions = [...(item.codeReviews ?? [])];
+                const index = sessions.findIndex(s => s.id === session.id);
+                if (index < 0) {
+                    const prior = sessions.at(-1);
+                    if (prior?.outcome === "running") sessions[sessions.length - 1] = { ...prior, outcome: "outdated" };
+                    sessions.push(session);
+                } else sessions[index] = session;
+                st.items.set(item.id, { ...item, codeReviews: sessions, status: String(rec.status), updated: String(rec.at) });
+            } else if (rec["op"] === "put") {
                 const item = rec["item"] as Item;
                 const kind = kindOf(item?.id ?? "");
                 if (!kind) {
                     continue;
                 }
-                st.items.set(item.id, item);
+                const prev = st.items.get(item.id);
+                st.items.set(item.id, prev?.kind === "ticket" && prev.codeReviews && item.kind === "ticket"
+                    ? carryReviews(prev, item) : item);
                 st.next[kind] = Math.max(st.next[kind], idNumber(item.id) + 1);
             } else if (rec["op"] === "comment") {
                 const t = String(rec["ticket"]);
@@ -462,6 +514,21 @@ export class Board {
         });
     }
 
+    recordCodeReview(id: string, session: CodeSession, expected: Ticket): CodeSession {
+        return this.write(st => {
+            const item = notArchived(st, need(st, id, "ticket", "")) as Ticket;
+            const latest = item.codeReviews?.at(-1);
+            const starting = session.outcome === "running";
+            if (starting ? latest?.id !== expected.codeReviews?.at(-1)?.id : latest?.id !== session.id || latest.outcome !== "running")
+                throw new BoardError("invalid", "review superseded by a newer request");
+            const changed = changedRequirements(item, expected);
+            if (starting && changed) throw new BoardError("invalid", "requirements changed, request review again");
+            if (changed || (!starting && item.status !== "review")) session = { ...session, outcome: "outdated" };
+            const status = session.outcome === "changes_requested" ? "changes_requested" : starting ? "review" : item.status;
+            return { records: [{ op: "code_review", ticket: item.id, session, status, at: now() }], result: session };
+        });
+    }
+
     /** A single log line keeps the decision, optional feedback and status
      * together even if the last append is interrupted. History is references only. */
     reviewSubmit(ticket: string, target: ReviewTarget, decision: "approved" | "changes_requested", author: string, body?: string): ReviewDecision {
@@ -472,6 +539,7 @@ export class Board {
         const feedback = body === undefined ? undefined : reviewText(body, "feedback");
         return this.write((st) => {
             const item = need(st, ticket, "ticket", "review a ticket");
+            if (decision === "approved") requireApproval(this.withComments(st, item) as Ticket);
             if (archivedOf(st, item)) throw new BoardError("invalid", "unarchive the ticket before submitting a review");
             const open = [...st.reviews.threads.values()].some((t) => t.ticket === ticket && !t.resolved);
             if (decision === "approved" && open) throw new BoardError("invalid", "resolve open review threads before approving");
@@ -516,6 +584,7 @@ export class Board {
                     kind: "ticket",
                     epic: place.epic,
                     milestone: place.milestone,
+                    ...requirements(input),
                     size: checkSize(input.size ?? null),
                     priority: checkPriority(input.priority ?? "medium"),
                     assignee: cleanOptional(input.assignee),
@@ -523,11 +592,12 @@ export class Board {
                     comments: [],
                 };
             }
+            if (item.kind === "ticket" && item.status === "done") requireApproval(item);
             return { records: [{ op: "put", item: stored(item) }], result: item };
         });
     }
 
-    update(id: string, fields: Fields): Item {
+    update(id: string, fields: Fields, force = false): Item {
         return this.write((st) => {
             const item = need(st, id, null, "");
             const next: Record<string, unknown> = { ...item, updated: now() };
@@ -540,11 +610,18 @@ export class Board {
             if (fields.status !== undefined) {
                 next["status"] = checkStatus(item.kind, fields.status);
             }
-            const ticketOnly = ["size", "priority", "assignee", "labels"] as const;
+            const ticketOnly = ["size", "priority", "assignee", "labels", "category", "acceptanceCriteria", "reviewRequired"] as const;
             for (const k of ticketOnly) {
                 if (fields[k] !== undefined && item.kind !== "ticket") {
                     throw new BoardError("invalid", `${k} is a ticket field and ${item.id} is a ${item.kind}`);
                 }
+            }
+            Object.assign(next, requirements(fields));
+            if (item.kind === "ticket") {
+                const candidate = carryReviews(item, next as unknown as Ticket);
+                if (candidate.status === "done" && item.status !== "done" && !force)
+                    requireApproval({ ...candidate, reviewRequired: item.reviewRequired || fields.reviewRequired });
+                Object.assign(next, candidate);
             }
             if (fields.size !== undefined) {
                 next["size"] = checkSize(fields.size);
@@ -725,7 +802,7 @@ function stored(item: Item): Item {
         return plain as Item;
     }
     // Nor comments.
-    const { comments: _comments, ...rest } = plain as Ticket;
+    const { comments: _comments, codeReviews: _sessions, ...rest } = plain as Ticket;
     return rest as Ticket;
 }
 

@@ -5,7 +5,8 @@ import { Button, Icon, TextArea } from "baukasten-ui/core";
 import { useState } from "react";
 
 import type { LapCommit } from "coboard/lap";
-import { Archived, EPIC_STATUSES, MILESTONE_STATUSES, PRIORITIES, SIZES, TICKET_STATUSES } from "coboard/model";
+import { CodeReviews } from "./code-reviews";
+import { CATEGORIES, Archived, EPIC_STATUSES, MILESTONE_STATUSES, PRIORITIES, SIZES, TICKET_STATUSES } from "coboard/model";
 import type { EpicView, MilestoneView, Summary, TicketView } from "coboard/query";
 import { CommitGroup, groupCommits, splitPath } from "../src/commits";
 import { ViewMode, columns, moves } from "../src/kanban";
@@ -106,6 +107,7 @@ function TicketTable(props: { tickets: readonly Summary[]; empty: string }): JSX
                         </td>
                         <td className="cb-col-title">
                             <IdLink id={t.id}>{t.title}</IdLink>
+                            {t.category && <span className="cb-label">{t.category}</span>}
                             {(t.labels ?? []).map((l) => (
                                 <span key={l} className="cb-label">
                                     {l}
@@ -197,6 +199,7 @@ function Kanban(props: { tickets: readonly Summary[]; showMilestone?: boolean })
                             <div className="cb-card-title">{t.title}</div>
                             <div className="cb-card-meta">
                                 <span className="cb-id">{t.id}</span>
+                                {t.category && <span className="cb-card-tag">{t.category}</span>}
                                 {props.showMilestone && t.milestone ? <span className="cb-card-tag">{t.milestone}</span> : null}
                                 {t.priority && t.priority !== "medium" ? (
                                     <span className={`cb-card-tag cb-pri-${t.priority}`}>{t.priority}</span>
@@ -498,6 +501,10 @@ export function Ticket(props: {
             <Header id={t.id} title={t.title} trail={[epic, milestone]} archived={t.archived} />
             <div className="cb-fields">
                 <Pick label="Status" value={t.status} options={opts(TICKET_STATUSES)} onChange={(status) => update(t.id, { status })} />
+                <Pick label="Category" value={t.category ?? ""} options={[{ value: "", label: "—" }, ...opts(CATEGORIES)]}
+                    onChange={category => update(t.id, { category: category || null })} />
+                <label className="cb-field"><input type="checkbox" checked={!!t.reviewRequired}
+                    onChange={event => update(t.id, { reviewRequired: event.target.checked })} /> Review required</label>
                 <Pick label="Priority" value={t.priority} options={opts(PRIORITIES)} onChange={(priority) => update(t.id, { priority })} />
                 <Pick
                     label="Size"
@@ -537,6 +544,9 @@ export function Ticket(props: {
                 </label>
             </div>
             <Description value={t.description} onSave={(description) => update(t.id, { description })} />
+            <Description label="Acceptance criteria · one per line" value={(t.acceptanceCriteria ?? []).map(c => "- " + c).join("\n")}
+                onSave={text => update(t.id, { acceptanceCriteria: text.split("\n").map(c => c.trim().replace(/^[-*] +/, "")).filter(Boolean) })} />
+            <CodeReviews sessions={t.codeReviews} />
             <TicketReview status={t.status} data={props.review} />
             <Comments ticket={t} />
             <SessionsSection ticket={t.id} sessions={props.sessions} commits={props.commits} />

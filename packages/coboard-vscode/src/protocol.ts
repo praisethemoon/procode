@@ -56,6 +56,9 @@ export type ToView =
     | { readonly type: "error"; readonly message: string };
 
 export type Fields = {
+    category?: string | null;
+    reviewRequired?: boolean;
+    acceptanceCriteria?: string[];
     title?: string;
     description?: string;
     status?: string;

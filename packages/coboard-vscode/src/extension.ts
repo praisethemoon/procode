@@ -7,6 +7,7 @@
  * every tree node and open tab re-renders when it changes.
  */
 
+import { configureReviewers } from "./reviewers";
 import * as crypto from "node:crypto";
 import * as os from "node:os";
 import * as vscode from "vscode";
@@ -461,7 +462,7 @@ async function onMessage(ctx: vscode.ExtensionContext, tree: Sidebar, panel: vsc
                 refreshAll(tree);
                 return;
             case "update":
-                requireBoard().update(m.id, m.fields);
+                await updateItem(requireBoard(), m.id, m.fields);
                 break;
             case "create": {
                 const created = requireBoard().create({ kind: m.kind, title: m.title, epic: m.epic ?? null, milestone: m.milestone ?? null });
@@ -586,6 +587,17 @@ function idOf(arg: unknown): string | undefined {
     return undefined;
 }
 
+async function updateItem(board: Board, id: string, fields: import("coboard").Fields) {
+    try {
+        board.update(id, fields);
+    } catch (error) {
+        if (!(error instanceof BoardError && error.code === "review_required")) throw error;
+        const choice = await vscode.window.showWarningMessage(
+            id + " requires an approved code review. Mark done without approval?", { modal: true }, "Force completion");
+        if (choice === "Force completion") board.update(id, fields, true);
+    }
+}
+
 export function activate(ctx: vscode.ExtensionContext): void {
     viewMode = ctx.workspaceState.get<ViewMode>("coboard.viewMode") === "kanban" ? "kanban" : "list";
     const tree: Sidebar = new Sidebar(ctx, (id) => open(ctx, tree, id));
@@ -603,6 +615,7 @@ export function activate(ctx: vscode.ExtensionContext): void {
             provideTextDocumentContent: (uri) => editText.get(uri.toString()) ?? "",
         }),
     );
+    reg("coboard.configureReviewers", configureReviewers);
     reg("coboard.refresh", () => refreshAll(tree));
     reg("coboard.collapseAll", () => tree.post({ type: "collapseAll" }));
     reg(SHOW_EDIT, (arg) => (typeof arg === "string" ? showEdit(arg, null) : undefined));
@@ -701,7 +714,7 @@ export function activate(ctx: vscode.ExtensionContext): void {
             );
             if (go !== "Close") return;
         }
-        b.update(item.id, { status: "done" });
+        await updateItem(b, item.id, { status: "done" });
         refreshAll(tree);
     });
     reg("coboard.reopen", (arg) => {

@@ -9,15 +9,16 @@
  */
 
 import type { Summary } from "coboard";
-import { PRIORITIES, SIZES, TICKET_STATUSES } from "coboard/model";
+import { CATEGORIES, PRIORITIES, SIZES, TICKET_STATUSES } from "coboard/model";
 
-export const FIELDS = ["status", "kind", "priority", "size", "assignee", "label"] as const;
+export const FIELDS = ["status", "kind", "priority", "category", "size", "assignee", "label"] as const;
 export type Field = (typeof FIELDS)[number];
 
 export const FIELD_LABELS: Readonly<Record<Field, string>> = {
     status: "Status",
     kind: "Kind",
     priority: "Priority",
+    category: "Category",
     size: "Size",
     assignee: "Assignee",
     label: "Label",
@@ -42,7 +43,7 @@ export interface Filter {
 
 export const EMPTY: Filter = {
     text: "",
-    fields: { status: [], kind: [], priority: [], size: [], assignee: [], label: [] },
+    fields: { status: [], kind: [], priority: [], category: [], size: [], assignee: [], label: [] },
     openOnly: false,
     archived: false,
 };
@@ -94,6 +95,8 @@ function values(s: Summary, field: Field): readonly string[] {
             return [s.kind];
         case "priority":
             return s.priority ? [s.priority] : [];
+        case "category":
+            return s.category ? [s.category] : [];
         case "size":
             return s.size ? [s.size] : [];
         case "assignee":
@@ -153,6 +156,7 @@ export function options(all: readonly Summary[]): Readonly<Record<Field, readonl
         status: [...TICKET_STATUSES, "open"],
         kind: ["epic", "milestone", "ticket"],
         priority: [...PRIORITIES],
+        category: [...CATEGORIES],
         size: [...SIZES],
         assignee: sorted(assignees),
         label: sorted(labels),

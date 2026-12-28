@@ -66,7 +66,37 @@ export interface Milestone extends Base {
     readonly epic: string;
 }
 
+export const CATEGORIES = ["BUG", "FEATURE", "IMPROVEMENT", "REFACTOR", "PERFORMANCE", "TEST", "DOCS", "CHORE", "RESEARCH"] as const;
+export type Category = typeof CATEGORIES[number];
+
+export interface AgentReport {
+    name: string;
+    provider: string;
+    model?: string;
+    effort?: string;
+    started: string;
+    finished: string;
+    verdict: "approved" | "changes_requested" | "failed";
+    report: string;
+    findings: { severity: "blocker" | "major" | "minor" | "suggestion", description: string, file?: string, line?: number }[];
+}
+
+export interface CodeSession {
+    id: string;
+    started: string;
+    base: string;
+    fingerprint: string;
+    reflection: { question: string, answer: string }[];
+    reports: AgentReport[];
+    outcome: "running" | "approved" | "changes_requested" | "incomplete" | "outdated";
+    finished?: string;
+}
+
 export interface Ticket extends Base {
+    readonly category?: Category | null;
+    readonly acceptanceCriteria?: readonly string[];
+    readonly reviewRequired?: boolean;
+    readonly codeReviews?: readonly CodeSession[];
     readonly kind: "ticket";
     readonly epic: string;
     readonly milestone: string | null;

@@ -123,6 +123,40 @@ refer to that historical file, never its current contents. A branch is
 only a lookup hint. Old comments remain on their original targets; missing
 history is shown explicitly while the discussion remains readable.
 
+## CodeReview
+
+Use **Board: Configure Code Reviewers** to add, edit, disable or remove an
+ACP reviewer. Install and authenticate a trusted ACP v1 adapter separately.
+Enter its executable and arguments, a name and a provider label. Leave
+model and effort blank for adapter defaults, or use IDs advertised by its
+[session configuration](https://agentclientprotocol.com/protocol/v1/session-config-options).
+The executable selects the agent. Profiles live in `~/.procode/reviewers.json`.
+Keep credentials out of prompts and arguments.
+
+1. Call `review_request` with a ticket ID or a standalone description.
+   Set `worktree` to a Git worktree of the same repository if needed.
+   The scope starts at the merge base with `base` (default HEAD).
+   Pass the target branch to include committed work. Check the list
+   of omitted untracked files and pass the desired paths in `include`.
+2. Answer the self-review questions. Fix issues first, then call
+   `review_submit` with the request ID, answers in order and `ready: true`.
+   Every enabled reviewer receives the same patch, requirements, project
+   guidance and any profile-specific prompt. The server denies ACP permission
+   requests. Adapters run locally in the selected tree with your account's
+   permissions and can send code to their provider. Only use trusted adapters.
+3. Poll `review_get` by ID or stop the run with `review_cancel`.
+   Read saved sessions with `review_get` by ticket or in the ticket editor.
+   Standalone results stay in server memory for up to an hour.
+   No Lap session is required.
+
+Each ticket session groups the author's answers and all reviewer reports.
+A change request sets the ticket to **Changes requested**. Unanimous approval
+leaves it in **Review** for closure. A failed reviewer cannot approve.
+Changes to the selected patch during review invalidate the result.
+**Review required** blocks completion without approval. The editor offers
+**Force completion** for a deliberate override. Older tickets default to
+optional review and their existing descriptions remain intact.
+
 ## <img src="packages/index-vscode/media/knowledge.svg" alt="" width="22" height="22"> KB (Knowledge Base)
 
 kb is a local knowledge base of documentation, source and papers, that
@@ -270,7 +304,7 @@ from `PATH` or wherever the settings point.
    1. Open the project's folder in VS Code.
    2. Open the Command Palette (<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>
       on macOS, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> elsewhere) and
-      run **procode: Set Up MCP**. It adds `coboard`, `kb` and `techdocs`
+      run **procode: Set Up MCP**. It adds `coboard`, `kb`, `techdocs` and `codereview`
       to the project's `.mcp.json` (Claude Code) or `.codex/config.toml`
       (Codex) and keeps any other servers. **procode: Choose MCP Servers…** turns any of them off.
    3. Run **procode: Add Skills** the same way. It adds the skills that
@@ -435,7 +469,7 @@ for yours, renames are two commits) are in
 | **coboard** | [packages/coboard/](packages/coboard/) | The board: an append-only `.coboard/log.jsonl` (commit it) and an MCP server. |
 | **techdocs** | [packages/techdocs/](packages/techdocs/) | The `.techdocs/` store and its MCP server. [Format](specs/techdocs.md) |
 | **kb-js**, **kb-mcp** | [packages/kb-js/](packages/kb-js/), [packages/kb-mcp/](packages/kb-mcp/) | A typed client for the kb CLI, and kb as MCP tools. |
-| **procode** | [packages/combined/](packages/combined/) | The VS Code extension: Lap History, Knowledge, the Board and techdocs, with the coboard, kb and techdocs MCP servers inside. It is built from `packages/*-vscode`. |
+| **procode** | [packages/combined/](packages/combined/) | The VS Code extension: Lap History, Knowledge, the Board and techdocs, with the coboard, kb, techdocs and codereview MCP servers inside. It is built from `packages/*-vscode`. |
 | **skills** | [.claude/skills/](.claude/skills/) | How agents work here: `lap`, `kb`, `tickets` (board, lap and git together) and `techdocs`. Copy them into your own `.claude/skills/` to use them elsewhere. |
 
 ## License

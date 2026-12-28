@@ -110,7 +110,7 @@ export type Server =
 
 /* The servers this build can run, in the order they are listed. */
 export function mcpNames(): string[] {
-    return ["coboard", "kb", "techdocs", ...(ASK ? ["ask"] : [])];
+    return ["coboard", "kb", "techdocs", "codereview", ...(ASK ? ["ask"] : [])];
 }
 
 export function mcpEnabled(name: string): boolean {
@@ -163,6 +163,13 @@ function allServers(ctx: vscode.ExtensionContext): Server[] {
             command: process.execPath,
             args: [script("techdocs")],
             env: { ...node },
+        },
+        {
+            name: "codereview",
+            label: "codereview: independent code reviews",
+            command: process.execPath,
+            args: [script("codereview")],
+            env: { ...node, ...boardFolder() },
         },
         // Only in a build made with --with-ask, once its server listens.
         // Claude Code drops an HTTP call silent for 5 minutes; ask's sends

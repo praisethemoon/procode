@@ -1,0 +1,131 @@
+import * as assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import { test } from "node:test";
+import { createServer } from "../codereview";
+import { handle, reminder } from "../mcp";
+import { Board } from "../store";
+import type { Ticket } from "../model";
+
+const adapter = `
+const send = msg => console.log(JSON.stringify({jsonrpc:"2.0", ...msg}));
+const configOptions = [{id:"m", category:"model", currentValue:"default"}];
+require("readline").createInterface({input:process.stdin}).on("line", line => {
+    const {id,method,params} = JSON.parse(line);
+    if (method === "initialize") send({id,result:{protocolVersion:1}});
+    if (method === "session/new") send({id,result:{sessionId:"s",configOptions}});
+    if (method === "session/set_config_option") {
+        configOptions[0].currentValue = params.value;
+        send({id,result:{configOptions}});
+    }
+    if (method === "session/prompt") {
+        if (configOptions[0].currentValue !== "test" || !params.prompt[0].text.includes("new behavior")) process.exit(1);
+        const text = JSON.stringify({verdict:process.argv[1], report:"Report", findings:[]});
+        for (const part of [text.slice(0,10), text.slice(10)])
+            send({method:"session/update",params:{sessionId:"s",update:{sessionUpdate:"agent_message_chunk",content:{type:"text",text:part}}}});
+        send({id,result:{stopReason:"end_turn"}});
+    }
+});
+`;
+
+function fixture(...votes: string[]) {
+    const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "review-test-"));
+    const git = (...args: string[]) => execFileSync("git", args, { cwd });
+    git("init", "-q");
+    git("-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "-qm", "base", "--allow-empty");
+    fs.writeFileSync(path.join(cwd, "feature"), "new behavior");
+    git("add", "feature");
+    const board = new Board(cwd);
+    const server = createServer(() => votes.map((vote, i) => ({ name: "Agent " + i, provider: "test", enabled: true,
+        command: process.execPath, args: ["-e", adapter, vote], model: "test" })));
+    const call = async (name: string, args: object) => {
+        const response = await handle({ id: 1, method: "tools/call", params: { name, arguments: args } },
+            { cwd, author: "test" }, name.startsWith("review_") ? server : undefined);
+        const result = response!.result as { content: { text: string }[]; isError?: boolean };
+        const text = result.content.map(part => part.text).join("\n");
+        if (result.isError) throw new Error(text);
+        return text;
+    };
+    const start = async (args: object) => {
+        const { id, questions } = JSON.parse(await call("review_request", args));
+        await assert.rejects(call("review_submit", { id, answers: [], ready: true }), /every question/);
+        await call("review_submit", { id, answers: questions.map(() => "checked"), ready: true });
+        return id;
+    };
+    function ticket() {
+        board.create({ kind: "epic", title: "Test" });
+        board.create({ kind: "ticket", title: "Test", epic: "E-1", category: "BUG", reviewRequired: true, acceptanceCriteria: ["Works"] });
+        return { ticket: "T-1" };
+    }
+    return { board, call, start, ticket, cwd };
+}
+
+test("all completion paths check review before side effects, editor force is explicit", async () => {
+    const { board, ticket, call } = fixture();
+    ticket();
+    const before = fs.readFileSync(board.logPath, "utf8");
+    assert.throws(() => board.update("T-1", { status: " DONE " }), /requires an approved/);
+    await assert.rejects(call("ticket_finish", { ticket: "T-1", done: "Done", subject: "Test" }), /review_required/);
+    await assert.rejects(call("board_update", { id: "T-1", reviewRequired: false }), /only the user/);
+    await assert.rejects(call("board_update", { id: "T-1", status: "done", force: true }), /force/);
+    assert.equal(fs.readFileSync(board.logPath, "utf8"), before);
+    assert.equal(board.update("T-1", { status: "done" }, true).status, "done");
+});
+
+test("one session groups multiple streamed reports, with verification advice only on the wire", async () => {
+    const { board, ticket, call, start } = fixture("approved", "changes_requested");
+    const id = await start(ticket());
+    const response = await call("review_get", { id });
+    assert.ok(response.endsWith(reminder));
+    assert.ok((await call("board_get", { id: "T-1" })).endsWith(reminder));
+    assert.equal(board.get("T-1").status, "changes_requested");
+    board.update("T-1", { priority: "urgent" });
+    const saved = new Board(board.root).get("T-1") as Ticket;
+    assert.equal(saved.codeReviews?.length, 1);
+    assert.equal(saved.codeReviews?.[0].reports.length, 2);
+    assert.equal(saved.codeReviews?.[0].reflection.length, 5);
+    assert.ok(!fs.readFileSync(board.logPath, "utf8").includes(reminder));
+    assert.throws(() => board.update("T-1", { status: "done" }), /requires an approved/);
+});
+
+test("approval permits closing, but a new review on changed code must finish first", async () => {
+    const { board, ticket, call, start, cwd } = fixture("approved");
+    const args = ticket();
+    await call("review_get", { id: await start(args) });
+    assert.throws(() => board.update("T-1", { status: "done", description: "different" }), /requires an approved/);
+    assert.equal(board.update("T-1", { status: "done" }).status, "done");
+    board.update("T-1", { status: "doing" });
+    assert.throws(() => board.update("T-1", { status: "done" }), /requires an approved/);
+    const id = await start(args);
+    assert.throws(() => board.update("T-1", { status: "done" }), /requires an approved/);
+    fs.appendFileSync(path.join(cwd, "feature"), "changed");
+    assert.match(await call("review_get", { id }), /outdated/);
+});
+
+test("review a new file from a linked worktree against the main ticket without Lap", async () => {
+    const { board, cwd, ticket, start, call } = fixture("approved");
+    const worktree = path.join(cwd, "branch");
+    execFileSync("git", ["worktree", "add", "--detach", worktree], { cwd });
+    fs.writeFileSync(path.join(worktree, "change"), "new behavior");
+    const id = await start({ ...ticket(), worktree, include: ["change"] });
+    await call("review_get", { id });
+    assert.equal((board.get("T-1") as Ticket).codeReviews?.[0].outcome, "approved");
+    assert.equal(new Board(worktree).exists(), false);
+});
+
+test("cancelled review never permits completion", async () => {
+    const { board, ticket, start, call } = fixture("approved");
+    const id = await start(ticket());
+    await call("review_cancel", { id });
+    assert.match(await call("review_get", { id }), /incomplete/);
+    assert.throws(() => board.update("T-1", { status: "done" }), /requires an approved/);
+});
+
+test("standalone review with malformed verdict remains incomplete and creates no board", async () => {
+    const { board, call, start } = fixture("unknown");
+    const id = await start({ description: "standalone" });
+    assert.match(await call("review_get", { id }), /incomplete/);
+    assert.equal(board.exists(), false);
+});

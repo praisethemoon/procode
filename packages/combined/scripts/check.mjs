@@ -226,6 +226,7 @@ assert.deepEqual(defs.map((d) => d.label), [
     "coboard: the board",
     "kb: the knowledge base",
     "techdocs: pages agents publish",
+    "codereview: independent code reviews",
     ...(withAsk ? ["ask: questions as a form"] : []),
 ]);
 if (withAsk) {
@@ -252,7 +253,8 @@ for (const d of defs) {
 }
 assert.equal(defs[0].env.LAP_BIN, path.join(procodeBin, osExe("lap")), "coboard is handed ~/.procode/bin's lap when no setting names one");
 assert.equal(defs[0].env.COBOARD_DIR, "/shared/project", "coboard is handed Board › Board Folder as COBOARD_DIR");
-assert.equal(defs[1].env.COBOARD_DIR, undefined, "only coboard is handed the board folder");
+assert.equal(defs[1].env.COBOARD_DIR, undefined, "kb does not need the board folder");
+assert.equal(defs[3].env.COBOARD_DIR, "/shared/project");
 assert.equal(defs[1].env.KB_BIN, path.join(procodeBin, osExe("kb")), "kb is handed ~/.procode/bin's kb when no setting names one");
 
 // A setting the definitions are made from, or the folders, changing tells
@@ -356,7 +358,7 @@ earlier.mcpServers.artifacts = { command: "x", args: ["/old/procode/out/mcp/arti
 fs.writeFileSync(path.join(folder, ".mcp.json"), JSON.stringify(earlier));
 await registered.get("procode.setUpMcp")("claude");
 const written = JSON.parse(fs.readFileSync(path.join(folder, ".mcp.json"), "utf8"));
-assert.deepEqual(Object.keys(written.mcpServers).sort(), [...(withAsk ? ["ask"] : []), "coboard", "kb", "other", "techdocs"]);
+assert.deepEqual(Object.keys(written.mcpServers).sort(), [...(withAsk ? ["ask"] : []), "coboard", "codereview", "kb", "other", "techdocs"]);
 if (withAsk) {
     assert.deepEqual(Object.keys(written.mcpServers.ask), ["type", "url", "timeout"], "ask is an http entry: Claude Code connects to VS Code");
     assert.equal(written.mcpServers.ask.timeout, 1_800_000);
@@ -378,7 +380,7 @@ assert.equal(registered.has("procode.registerClaudeMcp"), false, "Claude Code is
 // ------------------------------------------------------------ on and off
 // Every server has a switch, contributed on by default; ask's only with ask.
 const switches = manifest.contributes.configuration.flatMap((c) => Object.keys(c.properties ?? {})).filter((k) => k.startsWith("procode.mcp."));
-assert.deepEqual(switches, ["coboard", "kb", "techdocs", ...(withAsk ? ["ask"] : [])].map((n) => `procode.mcp.${n}`));
+assert.deepEqual(switches, ["coboard", "kb", "techdocs", "codereview", ...(withAsk ? ["ask"] : [])].map((n) => `procode.mcp.${n}`));
 const mcpFile = () => JSON.parse(fs.readFileSync(path.join(folder, ".mcp.json"), "utf8")).mcpServers;
 const labels = async () => (await mcpProvider.provideMcpServerDefinitions()).map((d) => d.label.split(":")[0]);
 const choose = async (keep) => {
@@ -397,7 +399,7 @@ assert.ok(infos.some((m) => /MCP servers that are on changed/.test(m)), "an upda
 // The setup takes procode's kb entry out and keeps everything else.
 await registered.get("procode.setUpMcp")("claude");
 assert.deepEqual(Object.keys(mcpFile()).sort(), [...(withAsk ? ["ask"] : []), "coboard", "other", "techdocs"]);
-assert.match(infos.at(-1), /kb \(turned off\) was taken out/);
+assert.match(infos.at(-1), /kb and codereview \(turned off\) were taken out/);
 // A kb entry set up by hand is not procode's to take out.
 fs.writeFileSync(path.join(folder, ".mcp.json"), JSON.stringify({ mcpServers: { ...mcpFile(), kb: { command: "my-kb" } } }));
 await registered.get("procode.setUpMcp")("claude");
@@ -418,7 +420,7 @@ if (withAsk) {
 }
 await choose(mcpNamesAll());
 function mcpNamesAll() {
-    return ["coboard", "kb", "techdocs", ...(withAsk ? ["ask"] : [])];
+    return ["coboard", "kb", "techdocs", "codereview", ...(withAsk ? ["ask"] : [])];
 }
 assert.deepEqual(await labels(), mcpNamesAll(), "all back on");
 

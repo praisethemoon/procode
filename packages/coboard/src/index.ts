@@ -1,6 +1,7 @@
 /* coboard: a small board of epics, milestones and tickets that developers and
  * agents share. */
 export * from "./model";
+export * from "./reviewers";
 export * from "./query";
 export * from "./lap";
 export * from "./review";

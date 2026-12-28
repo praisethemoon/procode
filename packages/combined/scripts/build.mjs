@@ -121,6 +121,7 @@ const MCP_SWITCHES = [
     ["coboard", "the board: epics, milestones, tickets and their lap sessions"],
     ["kb", "the knowledge base: search and file documentation"],
     ["techdocs", "pages agents publish for you to read"],
+    ["codereview", "request independent reviews from configured ACP agents"],
     ...(WITH_ASK ? [["ask", "questions as a form in an editor tab (its server runs inside VS Code)"]] : []),
 ];
 (contributes.configuration ??= []).push({
@@ -263,6 +264,7 @@ if (WITH_ASK) {
 }
 for (const [name, entry] of [
     ["coboard", `require(${JSON.stringify(path.join(repo, "packages/coboard/out/mcp.js"))}).main();`],
+    ["codereview", `require(${JSON.stringify(path.join(repo, "packages/coboard/out/codereview.js"))}).main();`],
     ["techdocs", `require(${JSON.stringify(path.join(repo, "packages/techdocs/out/mcp.js"))}).main();`],
     [
         "kb",

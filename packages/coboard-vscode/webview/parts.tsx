@@ -202,7 +202,7 @@ export function InlineText(props: {
 }
 
 /* A Markdown description, read by default, edited in a text area. */
-export function Description(props: { value: string; onSave: (v: string) => void }): JSX.Element {
+export function Description(props: { label?: string; value: string; onSave: (v: string) => void }): JSX.Element {
     const [editing, setEditing] = useState(false);
     const [draft, setDraft] = useState(props.value);
     useEffect(() => {
@@ -211,7 +211,7 @@ export function Description(props: { value: string; onSave: (v: string) => void 
     return (
         <section className="cb-section">
             <div className="cb-section-head">
-                <h3>Description</h3>
+                <h3>{props.label ?? "Description"}</h3>
                 {!editing && <IconButton icon={<Icon name="edit" />} size="sm" variant="ghost" title="Edit" onClick={() => setEditing(true)} />}
             </div>
             {editing ? (

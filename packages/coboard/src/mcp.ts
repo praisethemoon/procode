@@ -18,9 +18,9 @@ import { endTicketSession } from "./finish";
 import { reviewTools } from "./review-tools";
 import { ReviewError } from "./review";
 import { lapRoot, lapRun, ticketSessions, sessionCommits, sessionCommand } from "./lap";
-import { ARCHIVED_MODES, ArchivedMode, PRIORITIES, SIZES, TICKET_STATUSES } from "./model";
+import { ARCHIVED_MODES, CATEGORIES, ArchivedMode, PRIORITIES, SIZES, TICKET_STATUSES } from "./model";
 import { search, view } from "./query";
-import { Board, BoardError, CreateInput, Fields, locateBoard, staleParentMessage } from "./store";
+import { requireApproval, Board, BoardError, CreateInput, Fields, locateBoard, staleParentMessage } from "./store";
 
 const VERSION = "0.3.2";
 
@@ -31,12 +31,13 @@ Ticket statuses: ${TICKET_STATUSES.join(", ")}. Sizes: ${SIZES.join(", ")}. Prio
 When you work on a ticket, move it to "doing", and record your edits in a lap session linked to it: ${sessionCommand("T-<n>")}.
 board_sessions then shows the work done for a ticket.
 When asked to address review feedback, use board_review_list and board_review_get (include_diff true for original code), record fixes through Lap, and reply with board_review_comment. Resolve threads only explicitly; new edits do not resolve them. Review data references Lap hashes and never copies code. No tool starts or interrupts an agent.
+If reviewRequired is set, obtain approval via codereview before done. Never remove this requirement to bypass review. Use status=review while waiting.
 When the work is done, ticket_finish closes it in one step: it ends the session with its summary, comments, sets the status, and hands back the git command that commits exactly the session's files, for you to run.
 Finished work can be archived (board_archive) to keep lists short: an archived epic or milestone takes everything under it, lists and search leave archived items out unless asked (archived: "include" or "only"), board_get still reads them, and board_unarchive brings them back. Archive only what is finished or abandoned, and say why. Never delete.`;
 
 type Json = Record<string, unknown>;
 
-interface Tool {
+export interface Tool {
     readonly name: string;
     readonly description: string;
     readonly inputSchema: Json;
@@ -56,6 +57,7 @@ const FILTERS: Json = {
     milestone: { type: "string", description: 'M-<n>, or "none" for tickets in no milestone' },
     assignee: str,
     label: str,
+    category: { type: "string", enum: [...CATEGORIES] },
     archived: {
         type: "string",
         enum: [...ARCHIVED_MODES],
@@ -67,12 +69,15 @@ const FIELDS: Json = {
     description: { type: "string", description: "Markdown" },
     status: str,
     size: { type: ["string", "null"], enum: [...SIZES, null] },
+    category: { type: ["string", "null"], enum: [...CATEGORIES, null] },
+    acceptanceCriteria: { type: "array", items: { type: "string" } },
+    reviewRequired: { type: "boolean" },
     priority: { type: "string", enum: [...PRIORITIES] },
     assignee: { type: ["string", "null"] },
     labels: { type: "array", items: str },
 };
 
-function schema(properties: Json, required: string[] = []): Json {
+export function schema(properties: Json, required: string[] = []): Json {
     return { type: "object", properties, required, additionalProperties: false };
 }
 
@@ -132,8 +137,8 @@ function pick<T extends object>(args: Json, keys: readonly string[]): T {
     return out as T;
 }
 
-const FIELD_KEYS = ["title", "description", "status", "size", "priority", "assignee", "labels"] as const;
-const FILTER_KEYS = ["kind", "status", "epic", "milestone", "assignee", "label", "archived"] as const;
+const FIELD_KEYS = ["title", "description", "status", "size", "priority", "assignee", "labels", "category", "acceptanceCriteria", "reviewRequired"] as const;
+const FILTER_KEYS = ["kind", "status", "epic", "milestone", "assignee", "label", "category", "archived"] as const;
 
 export const TOOLS: readonly Tool[] = [
     ...reviewTools(writeBoard),
@@ -180,7 +185,11 @@ export const TOOLS: readonly Tool[] = [
         name: "board_update",
         description: "Change fields of an item. Only the fields given change. size, priority, assignee and labels are ticket fields.",
         inputSchema: schema({ id: str, ...FIELDS }, ["id"]),
-        call: (args, ctx) => writeBoard(ctx).update(String(args["id"] ?? ""), pick<Fields>(args, FIELD_KEYS)),
+        call: (args, ctx) => {
+            if (args.reviewRequired === false && writeBoard(ctx).get(String(args.id)).kind === "ticket")
+                throw new BoardError("invalid", "only the user can disable review in the ticket editor");
+            return writeBoard(ctx).update(String(args.id), pick<Fields>(args, FIELD_KEYS));
+        },
     },
     {
         name: "board_move",
@@ -258,6 +267,7 @@ export const TOOLS: readonly Tool[] = [
             if (item.kind !== "ticket") throw new BoardError("invalid", `${ticket} is not a ticket`);
             const status = String(args["status"] ?? "done");
             if (status !== "done" && status !== "review") throw new BoardError("invalid", `status must be done or review, not "${status}"`);
+            if (status === "done") requireApproval(item);
             const root = lapRoot(ctx.cwd);
             if (!root) throw new BoardError("no_lap", `no lap repository at or above ${ctx.cwd}: nothing records ${ticket}'s work`);
             const opt = (k: string) => (typeof args[k] === "string" ? (args[k] as string) : undefined);
@@ -316,7 +326,22 @@ function checkArgs(tool: Tool, args: Json): void {
     }
 }
 
-export async function handle(msg: Json, ctx: Ctx): Promise<Json | null> {
+export interface Server {
+    name: string;
+    instructions: string;
+    tools: readonly Tool[];
+    close?: () => void;
+    footer?: (name: string, value: unknown) => string;
+}
+
+export const reminder = "The audit may be wrong. Independently double-check every finding and recommendation against the code, requirements and tests before acting. Verify the acceptance criteria even if all reviewers approve.";
+
+const boardServer: Server = {
+    name: "coboard", instructions: INSTRUCTIONS, tools: TOOLS,
+    footer: (name, value) => name === "board_get" && (value as { ticket?: { codeReviews?: unknown[] } }).ticket?.codeReviews?.length ? reminder : "",
+};
+
+export async function handle(msg: Json, ctx: Ctx, server: Server = boardServer): Promise<Json | null> {
     const id = msg["id"];
     const method = String(msg["method"] ?? "");
     const reply = (result: unknown) => ({ jsonrpc: "2.0", id, result });
@@ -328,16 +353,16 @@ export async function handle(msg: Json, ctx: Ctx): Promise<Json | null> {
             return reply({
                 protocolVersion: String((msg["params"] as Json | undefined)?.["protocolVersion"] ?? "2024-11-05"),
                 capabilities: { tools: {} },
-                serverInfo: { name: "coboard", version: VERSION },
-                instructions: INSTRUCTIONS,
+                serverInfo: { name: server.name, version: VERSION },
+                instructions: server.instructions,
             });
         case "ping":
             return reply({});
         case "tools/list":
-            return reply({ tools: TOOLS.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) });
+            return reply({ tools: server.tools.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) });
         case "tools/call": {
             const params = (msg["params"] ?? {}) as Json;
-            const tool = TOOLS.find((t) => t.name === params["name"]);
+            const tool = server.tools.find((t) => t.name === params["name"]);
             if (!tool) {
                 return { jsonrpc: "2.0", id, error: { code: -32602, message: `unknown tool ${String(params["name"])}` } };
             }
@@ -345,7 +370,10 @@ export async function handle(msg: Json, ctx: Ctx): Promise<Json | null> {
                 const args = (params["arguments"] ?? {}) as Json;
                 checkArgs(tool, args);
                 const result = await tool.call(args, ctx);
-                return reply({ content: [{ type: "text", text: JSON.stringify(result, null, 2) }] });
+                const content = [{ type: "text", text: JSON.stringify(result, null, 2) }];
+                const footer = server.footer?.(tool.name, result);
+                if (footer) content.push({ type: "text", text: footer });
+                return reply({ content });
             } catch (e) {
                 const code = e instanceof BoardError || e instanceof ReviewError ? e.code : "internal";
                 return reply({ content: [{ type: "text", text: `${code}: ${(e as Error).message}` }], isError: true });
@@ -356,12 +384,13 @@ export async function handle(msg: Json, ctx: Ctx): Promise<Json | null> {
     }
 }
 
-export function main(): void {
+export function main(server: Server = boardServer): void {
     const ctx: Ctx = {
         cwd: process.cwd(),
         author: process.env["COBOARD_AUTHOR"] || process.env["LAP_USER"] || "agent",
     };
     const rl = readline.createInterface({ input: process.stdin });
+    rl.once("close", () => server.close?.());
     rl.on("line", (line) => {
         if (!line.trim()) return;
         let msg: Json;
@@ -371,7 +400,7 @@ export function main(): void {
             process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "parse error" } }) + "\n");
             return;
         }
-        void handle(msg, ctx).then((out) => {
+        void handle(msg, ctx, server).then((out) => {
             if (out) process.stdout.write(JSON.stringify(out) + "\n");
         });
     });
