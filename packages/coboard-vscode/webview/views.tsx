@@ -1,7 +1,7 @@
 /* One view per kind of item. Each shows the item, what contains it (as links
  * back up) and what it contains (as links down), and edits in place. */
 
-import { Button, Icon, TextArea } from "baukasten-ui/core";
+import { Button, Checkbox, Icon, TextArea } from "baukasten-ui/core";
 import { useState } from "react";
 
 import type { LapCommit } from "coboard/lap";
@@ -503,8 +503,12 @@ export function Ticket(props: {
                 <Pick label="Status" value={t.status} options={opts(TICKET_STATUSES)} onChange={(status) => update(t.id, { status })} />
                 <Pick label="Category" value={t.category ?? ""} options={[{ value: "", label: "—" }, ...opts(CATEGORIES)]}
                     onChange={category => update(t.id, { category: category || null })} />
-                <label className="cb-field"><input type="checkbox" checked={!!t.reviewRequired}
-                    onChange={event => update(t.id, { reviewRequired: event.target.checked })} /> Review required</label>
+                <div className="cb-field">
+                    <label className="cb-field-label" htmlFor="review-required">Review required</label>
+                    <Checkbox id="review-required" variant="switch" role="switch" checked={!!t.reviewRequired}
+                        style={{ alignSelf: "flex-start" }}
+                        onChange={event => update(t.id, { reviewRequired: event.target.checked })} />
+                </div>
                 <Pick label="Priority" value={t.priority} options={opts(PRIORITIES)} onChange={(priority) => update(t.id, { priority })} />
                 <Pick
                     label="Size"
