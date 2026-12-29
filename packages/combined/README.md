@@ -3,7 +3,7 @@
 Progressive Coding (`procode` for short) is a set of tools for working
 alongside AI coding agents in VS Code. It adds one **procode** icon to the activity bar,
 holding four views: **Board**, **Lap History**, **techdocs** and **Knowledge**, and it
-gives agents three MCP servers (`coboard`, `kb` and `techdocs`) with no setup.
+gives agents four MCP servers (`coboard`, `kb`, `techdocs` and `codereview`).
 The agent works through those servers; the views are where you follow along.
 
 ## What this extension installs and runs
@@ -15,7 +15,7 @@ The agent works through those servers; the views are where you follow along.
   there; after uninstalling, delete `~/.procode` yourself if you like. The source code
   of these binaries is available in the [GitHub repository](https://github.com/praisethemoon/procode).
 - **The views run `lap` and `kb`** to read the project's edit history and knowledge base.
-- **Three MCP servers** (Node scripts run by VS Code's own runtime) are registered with
+- **Four MCP servers** (Node scripts run by VS Code's own runtime) are registered with
   VS Code; VS Code's agent starts them when it uses them, and the `coboard` and `kb`
   servers run `lap` and `kb` in turn.
 - **Files in your project, only when you run a command:** **procode: Set Up MCP**
@@ -25,9 +25,9 @@ The agent works through those servers; the views are where you follow along.
 
 ## Privacy
 
-`procode` collects no data and has no telemetry. Nothing leaves your machine.
-The only feature that requires network access is **Knowledge's Add URL**, which will index
-the URL you have requested into your local knowledge base.
+`procode` collects no data and has no telemetry. **Knowledge’s Add URL**
+fetches the requested page. When you submit a code review, the configured
+agents may send the diff and ticket details to their model providers.
 
 Everything, in more detail, is on the website:
 [praisethemoon.github.io/procode](https://praisethemoon.github.io/procode/).
@@ -80,6 +80,15 @@ requires resolved concerns, and does not close the ticket or merge Git.
 See the [review workflow and tool reference](https://github.com/praisethemoon/procode#reviewing-recorded-changes).
 
 ![The Board](https://raw.githubusercontent.com/praisethemoon/procode/master/assets/coboard.webp)
+
+## Code review
+
+**Codex** needs a separate ACP adapter, even if you're already signed in to the CLI.
+Run `npm install -g @agentclientprotocol/codex-acp`, then restart VS Code.
+Your existing ChatGPT sign-in works.
+
+Open **procode: Configure Code Reviewers** → **Add reviewer** → **Codex**.
+Select **Connect & load models**, then save.
 
 ## lap & Lap History
 
@@ -150,7 +159,7 @@ per project. Each command first asks which of the two to set up.
 1. Open the project's folder in VS Code.
 2. Open the Command Palette (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>, or
    <kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> on macOS) and run
-   **procode: Set Up MCP**. It adds the `coboard`, `kb` and `techdocs` servers
+   **procode: Set Up MCP**. It adds the `coboard`, `kb`, `techdocs` and `codereview` servers
    to the project's `.mcp.json` (Claude Code) or `.codex/config.toml` (Codex)
    and keeps any others there, and, in the TOML, every other line as it was.
    To run only some of them, use **procode: Choose MCP Servers…** (or the
