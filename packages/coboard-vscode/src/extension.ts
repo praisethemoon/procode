@@ -615,7 +615,7 @@ export function activate(ctx: vscode.ExtensionContext): void {
             provideTextDocumentContent: (uri) => editText.get(uri.toString()) ?? "",
         }),
     );
-    reg("coboard.configureReviewers", configureReviewers);
+    reg("procode.configureReviewers", () => configureReviewers(ctx, requireBoard().root, folder()!, html));
     reg("coboard.refresh", () => refreshAll(tree));
     reg("coboard.collapseAll", () => tree.post({ type: "collapseAll" }));
     reg(SHOW_EDIT, (arg) => (typeof arg === "string" ? showEdit(arg, null) : undefined));

@@ -3,7 +3,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { review } from "./acp";
 import { main as serve, reminder, schema, type Server } from "./mcp";
 import type { CodeSession, Ticket } from "./model";
-import { reviewers } from "./reviewers";
+import { projectReviewers } from "./reviewers";
 import { scope, snapshot } from "./review-scope";
 import { Board, locateBoard } from "./store";
 
@@ -37,7 +37,7 @@ interface Request {
 const str = { type: "string" };
 const strings = { type: "array", items: str };
 
-export function createServer(profiles = reviewers): Server {
+export function createServer(profiles = projectReviewers): Server {
     const pending = new Map<string, Request>();
     const jobs = new Map<string, { controller: AbortController; result: Promise<CodeSession> }>();
     return {
@@ -73,7 +73,7 @@ export function createServer(profiles = reviewers): Server {
                 name: "review_submit",
                 description: "Confirm readiness after self-review. Sends the diff and project guidance to all enabled ACP profiles. Poll review_get with the returned id.",
                 inputSchema: schema({ id: str, answers: strings, ready: { type: "boolean" } }, ["id", "answers", "ready"]),
-                call(args) {
+                call(args, ctx) {
                     const id = String(args.id);
                     const request = pending.get(id);
                     if (!request) throw new Error("Request missing, expired or already submitted");
@@ -81,8 +81,8 @@ export function createServer(profiles = reviewers): Server {
                     const answers = args.answers;
                     if (args.ready !== true || !Array.isArray(answers) || answers.length !== questions.length ||
                         answers.some(a => typeof a !== "string" || !a.trim())) throw new Error("Confirm readiness and answer every question");
-                    const enabled = profiles().filter(p => p.enabled);
-                    if (!enabled.length) throw new Error("Use Board: Configure Code Reviewers to enable at least one reviewer");
+                    const enabled = profiles(ctx.cwd).filter(p => p.enabled);
+                    if (!enabled.length) throw new Error("Use procode: Configure Code Reviewers to enable at least one reviewer");
                     const { patch, guidelines, fingerprint, omitted } = snapshot(target);
                     if (!patch.trim()) throw new Error("Empty review. Check base and include new files.");
                     const session: CodeSession = {

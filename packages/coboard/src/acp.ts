@@ -21,7 +21,7 @@ export async function review(profile: Reviewer, cwd: string, prompt: string, sig
     const { name, provider, model, effort } = profile;
     const identity = { name, provider, model, effort, started: new Date().toISOString() };
     try {
-        const output = await turn(profile, cwd, prompt, signal);
+        const { output } = await turn(profile, cwd, signal, prompt);
         return { ...identity, ...decode(output), finished: new Date().toISOString() };
     } catch (error) {
         return { ...identity, finished: new Date().toISOString(), verdict: "failed", findings: [],
@@ -29,11 +29,40 @@ export async function review(profile: Reviewer, cwd: string, prompt: string, sig
     }
 }
 
-interface Option { id: string; category?: string; currentValue: string }
-interface Result { protocolVersion?: number; sessionId?: string; configOptions?: Option[]; stopReason?: string }
+interface Choice { value: string; name: string }
+interface Option {
+    id: string;
+    category?: string;
+    currentValue: string;
+    options?: (Choice | { options: Choice[] })[];
+}
+interface Result {
+    protocolVersion?: number;
+    sessionId?: string;
+    configOptions?: Option[];
+    models?: { currentModelId: string; availableModels: { modelId: string; name: string }[] };
+    stopReason?: string;
+}
 
-// One process, one session, one prompt. Only one outbound call is pending at a time.
-async function turn(profile: Reviewer, cwd: string, prompt: string, signal: AbortSignal) {
+function optionFor(state: Result, category: string) {
+    return state.configOptions?.find(o => o.category === category || o.id === category);
+}
+
+function choices(state: Result, category: string) {
+    return optionFor(state, category)?.options?.flatMap(o => "options" in o ? o.options : [o]) ?? [];
+}
+
+export async function inspectAgent(profile: Reviewer, cwd: string, signal: AbortSignal) {
+    const { state } = await turn(profile, cwd, signal);
+    const models = choices(state, "model");
+    return {
+        models: models.length ? models : state.models?.availableModels.map(m => ({ name: m.name, value: m.modelId })) ?? [],
+        efforts: choices(state, "thought_level"),
+    };
+}
+
+// Probes stop after opening a session. Only one outbound call is pending at a time.
+async function turn(profile: Reviewer, cwd: string, signal: AbortSignal, prompt?: string) {
     signal.throwIfAborted();
     const child = spawn(profile.command, profile.args, { cwd, stdio: ["pipe", "pipe", "ignore"] });
     const lines = createInterface({ input: child.stdout });
@@ -49,7 +78,7 @@ async function turn(profile: Reviewer, cwd: string, prompt: string, signal: Abor
     }
     const abort = () => reject(new Error("Review cancelled"));
     signal.addEventListener("abort", abort);
-    const timer = setTimeout(() => reject(new Error("Reviewer timed out")), 15 * 60_000);
+    const timer = setTimeout(() => reject(new Error("Reviewer timed out")), prompt === undefined ? 30_000 : 15 * 60_000);
     child.once("error", e => reject(e));
     child.stdin.on("error", e => reject(e));
     child.once("close", () => reject(new Error("ACP adapter closed before completing the review")));
@@ -75,9 +104,13 @@ async function turn(profile: Reviewer, cwd: string, prompt: string, signal: Abor
         let state = await call("session/new", { cwd, mcpServers: [] });
         sessionId = state.sessionId;
         if (!sessionId) throw new Error("Missing ACP session");
-        for (const [category, value] of [["model", profile.model], ["thought_level", profile.effort]]) {
+        for (const [category, value] of [["model", profile.model], ["thought_level", profile.effort]] as const) {
             if (!value) continue;
-            const option = state.configOptions?.find(o => o.category === category || o.id === category);
+            const option = optionFor(state, category);
+            if (!option && category === "model" && state.models) {
+                if (state.models.currentModelId !== value) await call("session/set_model", { sessionId, modelId: value });
+                continue;
+            }
             if (!option) throw new Error("Adapter does not advertise " + category);
             if (option.currentValue !== value) {
                 state = await call("session/set_config_option", { sessionId, configId: option.id, value });
@@ -85,9 +118,10 @@ async function turn(profile: Reviewer, cwd: string, prompt: string, signal: Abor
                     throw new Error("Adapter did not apply " + category);
             }
         }
+        if (prompt === undefined) return { state, output: "" };
         const result = await call("session/prompt", { sessionId, prompt: [{ type: "text", text: prompt + "\n" + (profile.prompt ?? "") }] });
         if (result.stopReason !== "end_turn") throw new Error("Incomplete review: " + result.stopReason);
-        return output;
+        return { state, output };
     } finally {
         clearTimeout(timer);
         signal.removeEventListener("abort", abort);

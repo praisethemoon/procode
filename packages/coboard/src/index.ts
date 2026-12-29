@@ -2,6 +2,7 @@
  * agents share. */
 export * from "./model";
 export * from "./reviewers";
+export { inspectAgent } from "./acp";
 export * from "./query";
 export * from "./lap";
 export * from "./review";

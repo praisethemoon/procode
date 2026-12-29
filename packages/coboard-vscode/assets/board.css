@@ -1103,6 +1103,62 @@ body {
 .cb-review-compose, .cb-review-thread { padding: var(--bk-padding-md); border-top: var(--bk-border-width-1) solid var(--bk-color-divider); }
 .cb-review-thread { overflow-wrap: anywhere; background: var(--bk-color-background); }
 .cb-review-thread .cb-review-toolbar, .cb-review-compose .cb-review-toolbar, .cb-review-decision .cb-review-toolbar { padding: var(--bk-spacing-2) 0; }
+/* Project review agent editor */
+.ra-page {
+    --ra-border: 1px solid var(--bk-color-border);
+    --ra-muted: var(--vscode-descriptionForeground, var(--bk-color-foreground-muted));
+    --ra-surface: var(--bk-color-background-secondary);
+    max-width: 1000px;
+    margin: 0 auto;
+    padding: 0 clamp(16px, 4vw, 44px) 40px;
+    font-size: var(--vscode-font-size, 13px);
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+.ra-page :is(h1, h2, h3, p) { margin: 0; }
+.ra-page h1 { font-size: 1.65em; font-weight: 600; margin-bottom: 4px; }
+.ra-page h2 { font-size: 1.18em; font-weight: 600; }
+.ra-page h3 { font-size: 1.05em; display: flex; align-items: center; gap: 8px; }
+.ra-page h3 .codicon { color: var(--ra-muted); }
+.ra-page .ra-muted { color: var(--ra-muted); font-weight: 400; font-size: 0.94em; }
+.ra-row, .ra-top { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.ra-top, .ra-between { justify-content: space-between; }
+.ra-top { padding: 22px 0 18px; border-bottom: var(--ra-border); background: var(--bk-color-background); position: sticky; top: 0; z-index: 3; }
+.ra-layout { margin: 22px 0 0; padding: 0; border: 0; display: grid; grid-template-columns: minmax(225px, 28%) minmax(0, 1fr); gap: 26px; min-width: 0; }
+.ra-layout aside { display: grid; gap: 12px; align-self: start; min-width: 0; position: sticky; top: 120px; }
+.ra-list { display: grid; gap: 6px; min-width: 0; max-height: 55vh; overflow-y: auto; }
+.ra-list:empty { display: none; }
+.ra-item { display: flex; align-items: center; gap: 8px; padding-right: 12px; background: var(--ra-surface); border: 1px solid transparent; border-radius: 6px; min-width: 0; }
+.ra-item:hover { background: var(--vscode-list-hoverBackground, var(--ra-surface)); }
+.ra-item[data-selected=true] { border-color: var(--bk-color-border-focus); background: color-mix(in srgb, var(--bk-color-border-focus) 10%, transparent); }
+.ra-choose { display: grid; gap: 3px; flex: 1; text-align: left; min-width: 0; cursor: pointer; color: inherit; background: transparent; padding: 11px 12px; font: inherit; border: 0; }
+.ra-choose > * { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ra-choose:focus-visible { outline: 1px solid var(--bk-color-border-focus); outline-offset: -3px; }
+.ra-editor, .ra-empty { min-width: 0; align-self: start; border: var(--ra-border); border-radius: 8px; padding: clamp(14px, 2.4vw, 24px); display: grid; gap: 18px; }
+.ra-empty { justify-items: center; text-align: center; padding-block: 60px; color: var(--ra-muted); }
+.ra-editor .ra-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.ra-editor label:not(:has(input[type=checkbox])) { display: grid; min-width: 0; gap: 6px; font-weight: 500; }
+.ra-editor :is(input,textarea) { font-weight: 400; }
+.ra-block { border-top: var(--ra-border); padding-top: 18px; display: grid; gap: 11px; min-width: 0; }
+.ra-editor .ra-block p { margin-top: -6px; }
+.ra-argument { display: grid; grid-template-columns: minmax(0, 1fr) max-content; gap: 8px; align-items: center; }
+.ra-argument input { font-family: var(--vscode-editor-font-family, monospace); }
+.ra-argument + .ra-argument, .ra-block > label + .ra-argument { margin-top: -5px; }
+.ra-block strong { font-weight: 500; }
+.ra-page .ra-notice, .ra-page .ra-error { padding: 12px 14px; margin-top: 14px; background: var(--ra-surface); border-left: 3px solid var(--bk-color-warning); }
+.ra-page .ra-error { border-color: var(--bk-color-danger); }
+.ra-success { color: var(--bk-color-success); }
+@media (max-width: 760px) {
+    .ra-layout { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+    .ra-layout aside { position: static; }
+    .ra-list { max-height: 220px; }
+    .ra-top { padding-block: 14px; }
+}
+@media (max-width: 480px) {
+    .ra-editor .ra-pair { grid-template-columns: minmax(0, 1fr); }
+    .ra-top { position: static; }
+}
+
 .cb-code-session {
     --review-line: 1px solid var(--bk-color-border);
     --review-muted: var(--vscode-descriptionForeground, color-mix(in srgb, currentColor 70%, transparent));

@@ -125,13 +125,22 @@ history is shown explicitly while the discussion remains readable.
 
 ## CodeReview
 
-Use **Board: Configure Code Reviewers** to add, edit, disable or remove an
-ACP reviewer. Install and authenticate a trusted ACP v1 adapter separately.
-Enter its executable and arguments, a name and a provider label. Leave
-model and effort blank for adapter defaults, or use IDs advertised by its
-[session configuration](https://agentclientprotocol.com/protocol/v1/session-config-options).
-The executable selects the agent. Profiles live in `~/.procode/reviewers.json`.
-Keep credentials out of prompts and arguments.
+Open **procode: Configure Code Reviewers** in the Command Palette.
+Choose **Add reviewer** or duplicate an existing profile. Enter any provider
+label and select a trusted ACP v1 stdio adapter installed on your machine.
+Use a command on PATH or browse to its executable. Add each argument
+separately, without shell quotes. Authenticate through the adapter.
+
+**Test connection** starts a session without sending a review prompt.
+Choose a model and reasoning effort from the adapter's suggestions, enter
+IDs manually or leave them blank for defaults. Add optional instructions,
+switch reviewers on or off and save. The server reads changes on submission.
+
+Profiles are shared in `.coboard/review-agents.jsonl` in the active board
+folder. Keep credentials out of the file. On each machine, use **Review and
+allow** to check imported commands before use. Local approval applies to the
+exact saved file. Existing `~/.procode/reviewers.json` profiles remain the
+fallback until the project saves its own list, even if that list is empty.
 
 1. Call `review_request` with a ticket ID or a standalone description.
    Set `worktree` to a Git worktree of the same repository if needed.

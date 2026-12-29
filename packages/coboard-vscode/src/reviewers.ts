@@ -1,55 +1,72 @@
 import * as vscode from "vscode";
-import { reviewers, saveReviewers, type Reviewer } from "coboard";
+import { inspectAgent, ReviewAgents, type Reviewer, type ReviewSettings } from "coboard";
 
-export async function configureReviewers() {
-    const list = reviewers();
-    const picked = await vscode.window.showQuickPick([
-        { label: "$(plus) Add reviewer", index: -1 },
-        ...list.map((p, index) => ({ label: p.name, index, description:
-            [p.enabled ? "Enabled" : "Disabled", p.provider, p.model, p.effort].filter(Boolean).join(" · ") })),
-    ], { title: "Code reviewers", placeHolder: "Choose a profile to edit, disable or remove" });
-    if (!picked) return;
-    const profile = picked.index < 0 ? undefined : list[picked.index];
-    if (profile) {
-        const action = await vscode.window.showQuickPick(["Edit", profile.enabled ? "Disable" : "Enable", "Remove"], { title: profile.name });
-        if (!action) return;
-        if (action !== "Edit") {
-            if (action === "Remove") {
-                if (await vscode.window.showWarningMessage("Remove " + profile.name + "?", { modal: true }, "Remove") !== "Remove") return;
-                list.splice(picked.index, 1);
-            } else profile.enabled = !profile.enabled;
-            return saveReviewers(list);
-        }
-    }
-    const next: Reviewer = { name: "", command: "", provider: "", enabled: true, args: [], ...profile };
-    const fields = [
-        ["name", "Reviewer name"], ["provider", "Provider (e.g. OpenAI or Anthropic)"],
-        ["command", "Trusted ACP executable path or command"], ["args", "Arguments as a JSON array, e.g. [\"acp\"]"],
-        ["model", "ACP model ID (blank for default)"], ["effort", "ACP thought level ID (blank for default)"],
-        ["prompt", "Additional reviewer instructions (optional)"],
-    ] as const;
-    for (const [key, prompt] of fields) {
-        const value = await vscode.window.showInputBox({
-            title: "Code reviewer · " + (next.name || "New"), prompt, ignoreFocusOut: true,
-            value: key === "args" ? JSON.stringify(next.args) : next[key] ?? "",
-            validateInput: input => {
-                if (key === "args") {
-                    try {
-                        const args = JSON.parse(input);
-                        if (Array.isArray(args) && args.every(a => typeof a === "string")) return;
-                    } catch { /* show a validation error */ }
-                    return "Enter a JSON array of strings";
+export type EditorRequest =
+    | { type: "load" | "browse" }
+    | { type: "test"; profile: Reviewer }
+    | { type: "save"; profiles: Reviewer[]; revision: string };
+
+export type EditorResponse =
+    | { type: "settings"; settings: ReviewSettings }
+    | { type: "tested"; result: Awaited<ReturnType<typeof inspectAgent>> }
+    | { type: "executable"; path: string }
+    | { type: "cancelled" }
+    | { type: "error"; message: string };
+
+const editors = new Map<string, vscode.WebviewPanel>();
+
+function launchLine(p: Reviewer) {
+    return p.name + "  " + [p.command, ...p.args].map(s => JSON.stringify(s)).join(" ");
+}
+
+export function configureReviewers(ctx: vscode.ExtensionContext, root: string, cwd: string,
+    html: (view: vscode.Webview, media: vscode.Uri, script: string, id: string) => string) {
+    const store = new ReviewAgents(root);
+    const existing = editors.get(store.file);
+    if (existing) return existing.reveal();
+    const media = vscode.Uri.joinPath(ctx.extensionUri, "out", "media");
+    const panel = vscode.window.createWebviewPanel("procode.reviewers", "Code Reviewers", vscode.ViewColumn.Active,
+        { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [media] });
+    panel.iconPath = new vscode.ThemeIcon("organization");
+    editors.set(store.file, panel);
+    const controller = new AbortController();
+    const post = (message: EditorResponse) => panel.webview.postMessage(message);
+    const listener = panel.webview.onDidReceiveMessage(async (message: EditorRequest) => {
+        try {
+            if (message.type === "load") return post({ type: "settings", settings: store.read() });
+            if (message.type === "browse") {
+                const files = await vscode.window.showOpenDialog({ canSelectMany: false, openLabel: "Select executable" });
+                return post(files?.length ? { type: "executable", path: files[0].fsPath } : { type: "cancelled" });
+            }
+            if (!vscode.workspace.isTrusted) throw new Error("Trust the workspace before enabling or testing review agents.");
+            if (message.type === "test") {
+                const ok = await vscode.window.showWarningMessage("Start this ACP adapter to check its settings?",
+                    { modal: true, detail: launchLine(message.profile) + "\n\nWorking directory: " + cwd }, "Test connection");
+                if (!ok) return post({ type: "cancelled" });
+                const result = await inspectAgent(message.profile, cwd, controller.signal);
+                return post({ type: "tested", result });
+            }
+            if (message.type === "save") {
+                const enabled = message.profiles.filter(p => p.enabled);
+                if (enabled.length) {
+                    const ok = await vscode.window.showWarningMessage("Allow CodeReview to run these agents for this board?",
+                        { modal: true, detail: enabled.map(launchLine).join("\n") +
+                            "\n\nProfiles are shared in " + store.file + ". Keep credentials out of this file." }, "Save and allow");
+                    if (!ok) return post({ type: "cancelled" });
                 }
-                if (["name", "provider", "command"].includes(key) && !input.trim()) return "Required";
-                if (key === "name" && list.some(p => p !== profile && p.name === input.trim())) return "Name already used";
-                return;
-            },
-        });
-        if (value === undefined) return;
-        if (key === "args") next.args = JSON.parse(value);
-        else next[key] = value.trim();
-    }
-    if (profile) list[picked.index] = next;
-    else list.push(next);
-    saveReviewers(list);
+                controller.signal.throwIfAborted();
+                return post({ type: "settings", settings: store.save(message.profiles, message.revision) });
+            }
+            return;
+        } catch (error) {
+            return post({ type: "error", message: (error as Error).message });
+        }
+    });
+    panel.onDidDispose(() => {
+        controller.abort();
+        listener.dispose();
+        editors.delete(store.file);
+    });
+    ctx.subscriptions.push(panel);
+    panel.webview.html = html(panel.webview, media, "reviewers.js", "");
 }

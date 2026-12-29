@@ -33,7 +33,7 @@ fs.writeFileSync(
 const webviewBuild = await esbuild.build({
     absWorkingDir: root,
     metafile: true,
-    entryPoints: { board: path.join(root, "webview", "main.tsx"), sidebar: path.join(root, "webview", "sidebar.tsx") },
+    entryPoints: { reviewers: path.join(root, "webview", "reviewers.tsx"), board: path.join(root, "webview", "main.tsx"), sidebar: path.join(root, "webview", "sidebar.tsx") },
     outdir: out,
     bundle: true,
     // Keep the diff renderer and Shiki grammars out of ordinary board loads.
