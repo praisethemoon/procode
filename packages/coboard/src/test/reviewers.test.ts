@@ -3,6 +3,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { test } from "node:test";
+import { commandFor, connectors } from "../connectors";
 import { inspectAgent } from "../acp";
 import { ReviewAgents, type Reviewer } from "../reviewers";
 
@@ -32,6 +33,41 @@ test("global profiles are read until this project saves its own list, including 
     assert.throws(() => store.save([], original.revision), /changed on disk/);
     assert.deepEqual(store.save([], saved.revision).profiles, []);
     assert.deepEqual(JSON.parse(fs.readFileSync(legacy, "utf8")), [agent]);
+});
+
+test("all built-ins round-trip by ID with no executable, authentication fields or package runner", () => {
+    const { store } = fixture();
+    const profiles = connectors.map(a => ({ ...a, enabled: true, name: a.label, model: "custom-model", apiKey: "ignored" }));
+    const result = store.save(profiles, store.read().revision);
+    const lines = fs.readFileSync(result.file, "utf8").trim().split("\n");
+    assert.equal(lines.length, connectors.length);
+    connectors.forEach((a, i) => {
+        assert.deepEqual(JSON.parse(lines[i]), { name: a.label, enabled: true, agent: a.id, model: "custom-model" });
+        assert.deepEqual(commandFor(result.profiles[i]), { label: a.label, command: a.command, args: a.args });
+    });
+    assert.equal(result.trusted, true);
+    assert.deepEqual(commandFor(result.profiles.find(p => p.provider === "OpenCode")!).args, ["acp"]);
+});
+
+test("old Codex profiles use installed codex-acp even before saving the migration", () => {
+    const { store, user } = fixture();
+    const old = { ...agent, provider: "OpenAI", command: "npx", args: ["-y", "@agentclientprotocol/codex-acp@2.18.0"] };
+    fs.writeFileSync(path.join(user, "reviewers.json"), JSON.stringify([old]));
+    const legacy = store.read();
+    assert.equal(legacy.profiles[0].command, "codex-acp");
+    assert.deepEqual(commandFor(old), { command: "codex-acp", args: [], label: "Codex" });
+    const project = store.save(legacy.profiles, legacy.revision);
+    assert.equal(JSON.parse(fs.readFileSync(project.file, "utf8")).agent, "codex-acp");
+    fs.writeFileSync(project.file, JSON.stringify(old));
+    assert.deepEqual(store.read().profiles, legacy.profiles);
+    assert.equal(store.read().trusted, false);
+});
+
+test("package runners are refused and missing adapters produce installation guidance", async () => {
+    for (const command of ["npx", "/usr/bin/uvx", "npx.cmd", "bunx"])
+        assert.throws(() => commandFor({ ...agent, command }), /installed ACP executable/);
+    const missing = { ...agent, command: path.join(fixture().root, "absent") };
+    await assert.rejects(inspectAgent(missing, process.cwd(), new AbortController().signal), /Cannot find .*Install the One ACP adapter/);
 });
 
 test("sharing a board does not share launch approval, and external edits need fresh approval", () => {

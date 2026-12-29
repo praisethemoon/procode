@@ -126,12 +126,25 @@ history is shown explicitly while the discussion remains readable.
 ## CodeReview
 
 Open **procode: Configure Code Reviewers** in the Command Palette.
-Choose **Add reviewer** or duplicate an existing profile. Select a provider.
-Codex uses `npx` to run `@agentclientprotocol/codex-acp@2.18.0` on demand.
-Claude, Gemini and Vibe use installed `claude-agent-acp`, `gemini --acp`
-and `vibe-acp` commands on PATH. Use **Advanced** to override a command
-or **Custom** for another ACP v1 stdio adapter. Enter each argument
-separately, without shell quotes. Authenticate through the adapter.
+Choose **Add reviewer** or duplicate an existing profile. Pick an agent.
+Install its ACP connector yourself and make its command available on PATH.
+Procode never downloads an adapter. Use the agent's own sign-in, including a
+subscription where supported. Procode doesn't require a separate API key.
+
+| Agent | Installed command |
+| --- | --- |
+| Codex | `codex-acp` |
+| Claude | `claude-agent-acp` |
+| Gemini | `gemini --acp` |
+| Mistral Vibe | `vibe-acp` |
+| OpenCode | `opencode acp` |
+
+For self-hosted models, configure the endpoint and any credentials through
+[Vibe](https://docs.mistral.ai/vibe/code/cli/offline-models) or
+[OpenCode](https://opencode.ai/docs/providers/), then select the model in Procode.
+Built-in profiles store the agent ID. The former Codex npx preset resolves to
+`codex-acp` automatically. Use **Custom ACP agent** for a different installed
+ACP v1 stdio executable or arguments.
 
 **Connect & load models** reads [ACP session options](https://agentclientprotocol.com/protocol/v1/session-config-options)
 without sending a review prompt. Codex has a built-in fallback list.

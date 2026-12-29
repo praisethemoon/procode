@@ -9,6 +9,8 @@
  * session carries in its metadata (`--meta ticket=T-12`).
  */
 
+export * from "./connectors";
+
 export type Kind = "epic" | "milestone" | "ticket";
 
 export const PREFIX: Readonly<Record<Kind, string>> = { epic: "E", milestone: "M", ticket: "T" };

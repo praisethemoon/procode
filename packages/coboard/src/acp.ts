@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
+import { commandFor, connectorFor } from "./connectors";
 import type { Reviewer } from "./reviewers";
 import type { AgentReport } from "./model";
 
@@ -65,7 +66,8 @@ export async function inspectAgent(profile: Reviewer, cwd: string, signal: Abort
 // Probes stop after opening a session. Only one outbound call is pending at a time.
 async function turn(profile: Reviewer, cwd: string, signal: AbortSignal, prompt?: string) {
     signal.throwIfAborted();
-    const child = spawn(profile.command, profile.args, { cwd, stdio: ["pipe", "pipe", "ignore"] });
+    const launch = commandFor(profile);
+    const child = spawn(launch.command, launch.args, { cwd, stdio: ["pipe", "pipe", "ignore"] });
     const lines = createInterface({ input: child.stdout });
     let sequence = 0, output = "", sessionId: string | undefined;
     let resolve: (value: Result) => void, reject: (error: Error) => void;
@@ -80,7 +82,11 @@ async function turn(profile: Reviewer, cwd: string, signal: AbortSignal, prompt?
     const abort = () => reject(new Error("Review cancelled"));
     signal.addEventListener("abort", abort);
     const timer = setTimeout(() => reject(new Error("Reviewer timed out")), prompt === undefined ? 30_000 : 15 * 60_000);
-    child.once("error", e => reject(e));
+    child.once("error", (e: NodeJS.ErrnoException) => {
+        if (e.code !== "ENOENT") return reject(e);
+        const help = connectorFor(profile)?.signIn ?? "";
+        reject(new Error(`Cannot find ${launch.command}. Install the ${launch.label} ACP adapter on PATH. ${help}`.trim()));
+    });
     child.stdin.on("error", e => reject(e));
     child.once("close", () => reject(new Error("ACP adapter closed before completing the review")));
     lines.on("line", line => {

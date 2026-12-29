@@ -2,6 +2,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import * as os from "node:os";
 import { createHash, randomUUID } from "node:crypto";
+import { commandFor, installedProfile, storedProfile } from "./connectors";
 import { BOARD_DIR, locateBoard, staleParentMessage } from "./store";
 
 export interface Reviewer {
@@ -21,7 +22,7 @@ export const reviewerFile = path.join(home, "reviewers.json");
 export function reviewers(file = reviewerFile): Reviewer[] {
     if (!fs.existsSync(file)) return [];
     const list: Reviewer[] = JSON.parse(fs.readFileSync(file, "utf8"));
-    return validate(list);
+    return validate(Array.isArray(list) ? list.map(installedProfile) : list);
 }
 
 function validate(list: Reviewer[]) {
@@ -36,6 +37,10 @@ function validate(list: Reviewer[]) {
 
 function digest(value: string) {
     return createHash("sha256").update(value).digest("hex");
+}
+
+function approvalFor(revision: string, profiles: Reviewer[]) {
+    return digest(JSON.stringify([revision, profiles.filter(p => p.enabled).map(p => [p.command, p.args])]));
 }
 
 function replace(file: string, data: string) {
@@ -75,16 +80,18 @@ export class ReviewAgents {
         const data = fs.readFileSync(file, "utf8");
         const profiles = validate(data.split(/\r?\n/).flatMap((line, i) => {
             if (!line.trim()) return [];
-            try { return [JSON.parse(line)]; }
+            try { return [installedProfile(JSON.parse(line))]; }
             catch { throw new Error("Invalid JSON in " + file + " on line " + (i + 1)); }
         }));
         const revision = digest(data);
-        const trusted = fs.existsSync(this.approval) && fs.readFileSync(this.approval, "utf8") === revision;
+        const trusted = fs.existsSync(this.approval) && fs.readFileSync(this.approval, "utf8") === approvalFor(revision, profiles);
         return { file, source: "project", profiles, revision, trusted };
     }
 
     save(profiles: Reviewer[], revision: string) {
-        const data = validate(profiles).map(p => JSON.stringify(p) + "\n").join("");
+        const normalized = validate(profiles.map(installedProfile));
+        for (const profile of normalized) if (profile.enabled) commandFor(profile);
+        const data = normalized.map(p => JSON.stringify(storedProfile(p)) + "\n").join("");
         fs.mkdirSync(path.dirname(this.file), { recursive: true });
         const lock = path.join(path.dirname(this.file), "lock");
         try { fs.writeFileSync(lock, String(process.pid), { flag: "wx" }); }
@@ -92,7 +99,7 @@ export class ReviewAgents {
         try {
             if (this.read().revision !== revision) throw new Error("Review agents changed on disk. Reload before saving.");
             if (digest(data) !== revision) replace(this.file, data);
-            replace(this.approval, digest(data));
+            replace(this.approval, approvalFor(digest(data), normalized));
             return this.read();
         } finally {
             fs.unlinkSync(lock);

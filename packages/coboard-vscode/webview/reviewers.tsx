@@ -2,7 +2,8 @@ import { Button, Checkbox, Icon, Input, Select, Tag, TextArea } from "baukasten-
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { Reviewer, ReviewSettings } from "coboard";
-import { builtins, matchesPreset, presets } from "../src/reviewer-presets";
+import { connectorFor, connectors as presets } from "coboard/model";
+import { builtins } from "../src/reviewer-presets";
 import type { EditorRequest, EditorResponse } from "../src/reviewers";
 
 declare function acquireVsCodeApi(): { postMessage(message: EditorRequest): void };
@@ -59,7 +60,6 @@ function Editor() {
     const [error, setError] = useState("");
     const [confirm, setConfirm] = useState<"remove" | "discard" | null>(null);
     const [discovered, setDiscovered] = useState<Record<string, Options>>({});
-    const [advanced, setAdvanced] = useState(false);
     const [checked, setChecked] = useState(false);
     const current = list[selected];
     const adapter = current ? JSON.stringify([current.provider, current.command, current.args]) : "";
@@ -77,7 +77,6 @@ function Editor() {
 
     function choose(index: number) {
         select(index);
-        setAdvanced(false);
         setError("");
         setConfirm(null);
         setChecked(false);
@@ -118,7 +117,7 @@ function Editor() {
 
     if (!saved) return <main className="ra-page">{error || "Loading reviewers…"}</main>;
     const catalog = current && (options ?? builtins(current));
-    const showCommand = current && (advanced || !matchesPreset(current));
+    const agent = current && connectorFor(current);
     const enabled = list.filter(p => p.enabled).length;
     const add = (agent: Reviewer) => { setList([...list, agent]); choose(list.length); };
     const save = () => {
@@ -191,29 +190,23 @@ function Editor() {
                 </div>
                 <div className="ra-pair">
                     <label>Reviewer name<Input fullWidth value={current.name} placeholder="Athena" onChange={e => patch({ name: e.target.value })} /></label>
-                    <Choice key={selected} label="Provider" value={current.provider}
-                        choices={presets.map(p => ({ value: p.provider, name: p.label }))}
-                        onChange={(provider, custom) => {
-                            if (custom && provider) return patch({ provider });
-                            if (!custom && provider === current.provider) return;
-                            const preset = presets.find(p => p.provider === provider);
-                            setAdvanced(false);
-                            patch({ provider, command: preset?.command ?? "", args: preset?.args ?? [], model: "", effort: "" });
-                        }} />
+                    <div className="ra-choice">
+                        <label htmlFor="reviewer-agent">Agent</label>
+                        <Select<string> id="reviewer-agent" fullWidth value={agent?.id ?? "custom"}
+                            options={[...presets.map(p => ({ value: p.id, label: p.label })), { value: "custom", label: "Custom ACP agent…" }]}
+                            onChange={id => {
+                                if (id === (agent?.id ?? "custom")) return;
+                                const preset = presets.find(p => p.id === id);
+                                patch({ provider: preset?.provider ?? "", command: preset?.command ?? "",
+                                    args: preset?.args ?? [], model: "", effort: "" });
+                            }} />
+                    </div>
                 </div>
                 <div className="ra-block">
-                    <div className="ra-row ra-between">
-                        <h3><Icon name="terminal" /> ACP connection</h3>
-                        {matchesPreset(current) ? <Button variant="ghost" size="sm" onClick={() => setAdvanced(!advanced)}>
-                            {advanced ? "Hide command" : "Advanced"}
-                        </Button> : presets.some(p => p.provider === current.provider) && <Button variant="ghost" size="sm"
-                            onClick={() => {
-                                const preset = presets.find(p => p.provider === current.provider)!;
-                                patch({ command: preset.command, args: preset.args, model: "", effort: "" });
-                                setAdvanced(false);
-                            }}>Use preset</Button>}
-                    </div>
-                    {showCommand ? <>
+                    <h3><Icon name="plug" /> Connection</h3>
+                    {agent ? <p className="ra-muted">{agent.signIn} Procode uses your installed <code>{agent.command}</code> adapter.</p> : <>
+                    <label>Provider label<Input fullWidth value={current.provider} placeholder="Local or custom provider"
+                        onChange={e => patch({ provider: e.target.value })} /></label>
                     <p className="ra-muted">Use an ACP v1 stdio command on PATH or select its executable.</p>
                     <label htmlFor="executable">Executable</label>
                     <div className="ra-argument">
@@ -229,14 +222,12 @@ function Editor() {
                         <Button variant="ghost" aria-label={"Remove argument " + (index + 1)}
                             onClick={() => patch({ args: current.args.filter((_, i) => index !== i) })}><Icon name="close" /></Button>
                     </div>)}
-                    </> : <p className="ra-muted">{current.command === "npx"
-                        ? "Codex runs via npx, which downloads the ACP adapter on first use."
-                        : "Uses the installed " + current.command + " command on PATH."}</p>}
+                    </>}
                     <div className="ra-row">
                         <Button variant="secondary" disabled={!current.command.trim() || !!busy} onClick={() => {
                             setChecked(false);
                             send({ type: "test", profile: { ...current, effort: "" } });
-                        }}><Icon name="plug" />{busy === "test" ? "Connecting…" : "Connect & load models"}</Button>
+                        }}><Icon name="refresh" />{busy === "test" ? "Connecting…" : "Connect & load models"}</Button>
                         {checked && options && <span role="status" className="ra-success">Connected · {options.models.length} {options.models.length === 1 ? "model" : "models"} · {options.efforts.length} {options.efforts.length === 1 ? "effort level" : "effort levels"}</span>}
                     </div>
                 </div>
@@ -258,7 +249,7 @@ function Editor() {
                     <label>Additional instructions<TextArea fullWidth minRows={4} maxRows={12} value={current.prompt ?? ""}
                         placeholder="Optional guidance appended to the shared review prompt" onChange={e => patch({ prompt: e.target.value })} /></label>
                 </div>
-                <small className="ra-muted">Profiles are shared with the project. Authenticate through the adapter and keep credentials out of these fields.</small>
+                <small className="ra-muted">Use your existing agent login or configure an optional API key in the agent. Keep credentials out of shared profiles.</small>
             </section>}
         </fieldset>
     </main>;

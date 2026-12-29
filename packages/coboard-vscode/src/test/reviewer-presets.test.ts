@@ -1,13 +1,14 @@
 import * as assert from "node:assert/strict";
 import { test } from "node:test";
-import { builtins, matchesPreset, presets } from "../reviewer-presets";
+import { connectorFor, connectors as presets } from "coboard/model";
+import { builtins } from "../reviewer-presets";
 
-test("preset commands are exact, and edited arguments surface the advanced controls", () => {
+test("only exact installed commands map to a built-in agent", () => {
     for (const preset of presets) {
         const profile = { ...preset, name: "test", enabled: true };
-        assert.ok(matchesPreset(profile));
-        assert.ok(!matchesPreset({ ...profile, args: [...profile.args, "--custom"] }));
-        assert.ok(!matchesPreset({ ...profile, command: "/custom" }));
+        assert.equal(connectorFor(profile)?.id, preset.id);
+        assert.ok(!connectorFor({ ...profile, args: [...profile.args, "--custom"] }));
+        assert.ok(!connectorFor({ ...profile, command: "/custom" }));
     }
 });
 

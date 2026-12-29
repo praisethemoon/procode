@@ -1,15 +1,5 @@
 import type { Reviewer } from "coboard";
-
-export const presets = [
-    { provider: "OpenAI", label: "OpenAI · Codex", command: "npx", args: ["-y", "@agentclientprotocol/codex-acp@2.18.0"] },
-    { provider: "Anthropic", label: "Anthropic · Claude", command: "claude-agent-acp", args: [] },
-    { provider: "Google", label: "Google · Gemini", command: "gemini", args: ["--acp"] },
-    { provider: "Mistral", label: "Mistral · Vibe", command: "vibe-acp", args: [] },
-];
-
-export function matchesPreset(p: Reviewer) {
-    return presets.some(a => a.provider === p.provider && a.command === p.command && JSON.stringify(a.args) === JSON.stringify(p.args));
-}
+import { connectorFor } from "coboard/model";
 
 // Snapshot from codex-acp 2.18.0. Prefer the connected account's advertised options.
 const codex = [
@@ -20,7 +10,7 @@ const codex = [
 const effort = ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"];
 
 export function builtins(p: Reviewer) {
-    const models = p.provider === "OpenAI" ? codex : [];
+    const models = connectorFor(p)?.id === "codex-acp" ? codex : [];
     const count = models.find(([id]) => id === p.model)?.[1] ?? 0;
     return {
         models: models.map(([value]) => ({ value, name: value })),

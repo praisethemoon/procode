@@ -1,5 +1,5 @@
 import * as vscode from "vscode";
-import { inspectAgent, ReviewAgents, type Reviewer, type ReviewSettings } from "coboard";
+import { commandFor, inspectAgent, ReviewAgents, type Reviewer, type ReviewSettings } from "coboard";
 
 export type EditorRequest =
     | { type: "load" | "browse" }
@@ -16,7 +16,8 @@ export type EditorResponse =
 const editors = new Map<string, vscode.WebviewPanel>();
 
 function launchLine(p: Reviewer) {
-    return p.name + "  " + [p.command, ...p.args].map(s => JSON.stringify(s)).join(" ");
+    const launch = commandFor(p);
+    return p.name + "  " + [launch.command, ...launch.args].map(s => JSON.stringify(s)).join(" ");
 }
 
 export function configureReviewers(ctx: vscode.ExtensionContext, root: string, cwd: string,
