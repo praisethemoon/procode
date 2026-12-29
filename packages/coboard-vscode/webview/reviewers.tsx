@@ -1,13 +1,43 @@
-import { Button, Checkbox, Icon, Input, Tag, TextArea } from "baukasten-ui/core";
+import { Button, Checkbox, Icon, Input, Select, Tag, TextArea } from "baukasten-ui/core";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { Reviewer, ReviewSettings } from "coboard";
+import { builtins, matchesPreset, presets } from "../src/reviewer-presets";
 import type { EditorRequest, EditorResponse } from "../src/reviewers";
 
 declare function acquireVsCodeApi(): { postMessage(message: EditorRequest): void };
 const host = acquireVsCodeApi();
-const empty: Reviewer = { name: "", provider: "", command: "", args: [], enabled: true };
+const empty: Reviewer = { name: "", provider: presets[0].provider, command: presets[0].command, args: presets[0].args, enabled: true };
 type Options = Extract<EditorResponse, { type: "tested" }>["result"];
+
+function Choice({ label, value, choices, allowDefault, onChange }: {
+    label: string;
+    value: string;
+    choices: { value: string; name: string }[];
+    allowDefault?: boolean;
+    onChange: (value: string, custom: boolean) => void;
+}) {
+    const [manual, setManual] = useState(false);
+    const custom = manual || (!value && !allowDefault) || (!!value && !choices.some(c => c.value === value));
+    const id = "reviewer-" + label.replaceAll(" ", "-");
+    return <div className="ra-choice">
+        <label htmlFor={id}>{label}</label>
+        <Select<string> id={id} fullWidth searchable={choices.length > 10}
+            value={custom ? "custom" : value ? "id:" + value : "default"}
+            options={[
+                ...(allowDefault ? [{ value: "default", label: "Agent default" }] : []),
+                ...choices.map(c => ({ value: "id:" + c.value, label: c.name || c.value })),
+                { value: "custom", label: "Custom…" },
+            ]}
+            onChange={choice => {
+                if (custom && choice === "custom") return;
+                setManual(choice === "custom");
+                onChange(choice.startsWith("id:") ? choice.slice(3) : "", choice === "custom");
+            }} />
+        {custom && <Input fullWidth aria-label={"Custom " + label} placeholder={"Enter " + label.toLowerCase()}
+            value={value} onChange={event => onChange(event.target.value, true)} />}
+    </div>;
+}
 
 function problem(list: Reviewer[]) {
     const seen = new Set<string>();
@@ -28,9 +58,14 @@ function Editor() {
     const [busy, setBusy] = useState("");
     const [error, setError] = useState("");
     const [confirm, setConfirm] = useState<"remove" | "discard" | null>(null);
-    const [options, setOptions] = useState<Options>();
+    const [discovered, setDiscovered] = useState<Record<string, Options>>({});
+    const [advanced, setAdvanced] = useState(false);
     const [checked, setChecked] = useState(false);
     const current = list[selected];
+    const adapter = current ? JSON.stringify([current.provider, current.command, current.args]) : "";
+    const modelId = current?.model ?? "";
+    const modelKey = JSON.stringify([adapter, modelId]);
+    const options = discovered[modelKey] ?? discovered[adapter];
     const dirty = JSON.stringify(saved?.profiles) !== JSON.stringify(list);
 
     function send(message: EditorRequest) {
@@ -42,15 +77,14 @@ function Editor() {
 
     function choose(index: number) {
         select(index);
+        setAdvanced(false);
         setError("");
         setConfirm(null);
-        setOptions(undefined);
         setChecked(false);
     }
 
     function patch(fields: Partial<Reviewer>, index = selected) {
         setList(previous => previous.map((item, i) => i === index ? { ...item, ...fields } : item));
-        if ("command" in fields || "args" in fields) setOptions(undefined);
         if ("model" in fields || "effort" in fields || "command" in fields || "args" in fields) setChecked(false);
         setConfirm(null);
         setError("");
@@ -65,20 +99,26 @@ function Editor() {
                     setSaved(m.settings);
                     setList(m.settings.profiles);
                     select(index => Math.min(index, Math.max(0, m.settings.profiles.length - 1)));
-                    setOptions(undefined);
                     setChecked(false);
                     break;
                 case "executable": patch({ command: m.path }, selected); break;
-                case "tested": setOptions(m.result); setChecked(true); break;
+                case "tested":
+                    setDiscovered(previous => ({ ...previous,
+                        [adapter]: { models: m.result.models, efforts: [] }, [modelKey]: m.result,
+                    }));
+                    setChecked(true);
+                    break;
                 case "error": setError(m.message); break;
             }
         }
         window.addEventListener("message", receive);
         return () => window.removeEventListener("message", receive);
-    }, [selected]);
+    }, [selected, adapter, modelKey]);
     useEffect(() => { host.postMessage({ type: "load" }); }, []);
 
     if (!saved) return <main className="ra-page">{error || "Loading reviewers…"}</main>;
+    const catalog = current && (options ?? builtins(current));
+    const showCommand = current && (advanced || !matchesPreset(current));
     const enabled = list.filter(p => p.enabled).length;
     const add = (agent: Reviewer) => { setList([...list, agent]); choose(list.length); };
     const save = () => {
@@ -151,12 +191,30 @@ function Editor() {
                 </div>
                 <div className="ra-pair">
                     <label>Reviewer name<Input fullWidth value={current.name} placeholder="Athena" onChange={e => patch({ name: e.target.value })} /></label>
-                    <label>Provider<Input fullWidth list="providers" value={current.provider} placeholder="Provider or local runtime" onChange={e => patch({ provider: e.target.value })} /></label>
-                    <datalist id="providers">{["OpenAI", "Anthropic", "Mistral", "Google", "Local"].map(p => <option key={p}>{p}</option>)}</datalist>
+                    <Choice key={selected} label="Provider" value={current.provider}
+                        choices={presets.map(p => ({ value: p.provider, name: p.label }))}
+                        onChange={(provider, custom) => {
+                            if (custom && provider) return patch({ provider });
+                            if (!custom && provider === current.provider) return;
+                            const preset = presets.find(p => p.provider === provider);
+                            setAdvanced(false);
+                            patch({ provider, command: preset?.command ?? "", args: preset?.args ?? [], model: "", effort: "" });
+                        }} />
                 </div>
                 <div className="ra-block">
-                    <h3><Icon name="terminal" /> ACP connection</h3>
-                    <p className="ra-muted">Use any ACP v1 stdio adapter. The executable determines which agent runs.</p>
+                    <div className="ra-row ra-between">
+                        <h3><Icon name="terminal" /> ACP connection</h3>
+                        {matchesPreset(current) ? <Button variant="ghost" size="sm" onClick={() => setAdvanced(!advanced)}>
+                            {advanced ? "Hide command" : "Advanced"}
+                        </Button> : presets.some(p => p.provider === current.provider) && <Button variant="ghost" size="sm"
+                            onClick={() => {
+                                const preset = presets.find(p => p.provider === current.provider)!;
+                                patch({ command: preset.command, args: preset.args, model: "", effort: "" });
+                                setAdvanced(false);
+                            }}>Use preset</Button>}
+                    </div>
+                    {showCommand ? <>
+                    <p className="ra-muted">Use an ACP v1 stdio command on PATH or select its executable.</p>
                     <label htmlFor="executable">Executable</label>
                     <div className="ra-argument">
                         <Input id="executable" fullWidth value={current.command} placeholder="Command or absolute path" onChange={e => patch({ command: e.target.value })} />
@@ -171,23 +229,32 @@ function Editor() {
                         <Button variant="ghost" aria-label={"Remove argument " + (index + 1)}
                             onClick={() => patch({ args: current.args.filter((_, i) => index !== i) })}><Icon name="close" /></Button>
                     </div>)}
+                    </> : <p className="ra-muted">{current.command === "npx"
+                        ? "Codex runs via npx, which downloads the ACP adapter on first use."
+                        : "Uses the installed " + current.command + " command on PATH."}</p>}
                     <div className="ra-row">
                         <Button variant="secondary" disabled={!current.command.trim() || !!busy} onClick={() => {
                             setChecked(false);
-                            send({ type: "test", profile: current });
-                        }}><Icon name="plug" />{busy === "test" ? "Connecting…" : "Test connection"}</Button>
-                        {checked && <span role="status" className="ra-success">Connected · {options?.models.length} models · {options?.efforts.length} effort levels</span>}
+                            send({ type: "test", profile: { ...current, effort: "" } });
+                        }}><Icon name="plug" />{busy === "test" ? "Connecting…" : "Connect & load models"}</Button>
+                        {checked && options && <span role="status" className="ra-success">Connected · {options.models.length} {options.models.length === 1 ? "model" : "models"} · {options.efforts.length} {options.efforts.length === 1 ? "effort level" : "effort levels"}</span>}
                     </div>
                 </div>
                 <div className="ra-block">
                     <h3><Icon name="settings-gear" /> Review settings</h3>
                     <div className="ra-pair">
-                        {(["model", "effort"] as const).map(key => <label key={key}>{key === "model" ? "Model" : "Reasoning effort"}
-                            <Input fullWidth list={key} value={current[key] ?? ""} placeholder="Agent default" onChange={e => patch({ [key]: e.target.value })} />
-                            <datalist id={key}>{options?.[key === "model" ? "models" : "efforts"].map(o => <option key={o.value} value={o.value}>{o.name}</option>)}</datalist>
-                        </label>)}
+                        <Choice key={selected + ":" + current.provider} label="Model" value={current.model ?? ""}
+                            allowDefault choices={catalog.models} onChange={(model, custom) => {
+                                if (model === (current.model ?? "") && !custom) return;
+                                patch({ model, effort: "" });
+                                if (options && !custom) send({ type: "test", profile: { ...current, model, effort: "" } });
+                            }} />
+                        <Choice key={selected + ":" + current.provider + ":" + current.model} label="Reasoning effort"
+                            value={current.effort ?? ""} choices={catalog.efforts} allowDefault
+                            onChange={effort => patch({ effort })} />
                     </div>
-                    <span className="ra-muted">Test the connection to discover available IDs, or leave these blank for agent defaults.</span>
+                    <span className="ra-muted">{options ? "Choices come from the connected adapter. Changing models resets reasoning effort."
+                        : "Connect for account-specific choices, or select Custom to enter an ID."}</span>
                     <label>Additional instructions<TextArea fullWidth minRows={4} maxRows={12} value={current.prompt ?? ""}
                         placeholder="Optional guidance appended to the shared review prompt" onChange={e => patch({ prompt: e.target.value })} /></label>
                 </div>

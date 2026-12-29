@@ -30,6 +30,7 @@ export function configureReviewers(ctx: vscode.ExtensionContext, root: string, c
     panel.iconPath = new vscode.ThemeIcon("organization");
     editors.set(store.file, panel);
     const controller = new AbortController();
+    const confirmed = new Set<string>();
     const post = (message: EditorResponse) => panel.webview.postMessage(message);
     const listener = panel.webview.onDidReceiveMessage(async (message: EditorRequest) => {
         try {
@@ -40,9 +41,14 @@ export function configureReviewers(ctx: vscode.ExtensionContext, root: string, c
             }
             if (!vscode.workspace.isTrusted) throw new Error("Trust the workspace before enabling or testing review agents.");
             if (message.type === "test") {
-                const ok = await vscode.window.showWarningMessage("Start this ACP adapter to check its settings?",
-                    { modal: true, detail: launchLine(message.profile) + "\n\nWorking directory: " + cwd }, "Test connection");
-                if (!ok) return post({ type: "cancelled" });
+                const launch = launchLine(message.profile);
+                const key = JSON.stringify([message.profile.command, message.profile.args]);
+                if (!confirmed.has(key)) {
+                    const ok = await vscode.window.showWarningMessage("Allow this adapter to load model and reasoning choices while this tab is open?",
+                        { modal: true, detail: launch + "\n\nWorking directory: " + cwd }, "Connect");
+                    if (!ok) return post({ type: "cancelled" });
+                    confirmed.add(key);
+                }
                 const result = await inspectAgent(message.profile, cwd, controller.signal);
                 return post({ type: "tested", result });
             }

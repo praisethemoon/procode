@@ -38,6 +38,7 @@ interface Option {
 }
 interface Result {
     protocolVersion?: number;
+    agentCapabilities?: { sessionCapabilities?: { options?: object } };
     sessionId?: string;
     configOptions?: Option[];
     models?: { currentModelId: string; availableModels: { modelId: string; name: string }[] };
@@ -101,6 +102,10 @@ async function turn(profile: Reviewer, cwd: string, signal: AbortSignal, prompt?
     try {
         const init = await call("initialize", { protocolVersion: 1, clientCapabilities: {} });
         if (init.protocolVersion !== 1) throw new Error("ACP v1 required");
+        if (prompt === undefined && !profile.model && !profile.effort && init.agentCapabilities?.sessionCapabilities?.options) {
+            const state = await call("session/options", { cwd });
+            return { state, output: "" };
+        }
         let state = await call("session/new", { cwd, mcpServers: [] });
         sessionId = state.sessionId;
         if (!sessionId) throw new Error("Missing ACP session");

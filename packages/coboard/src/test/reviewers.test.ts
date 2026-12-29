@@ -49,6 +49,22 @@ test("sharing a board does not share launch approval, and external edits need fr
     assert.throws(() => store.read(), /line 2/);
 });
 
+test("default discovery uses session/options without opening an advertised preview session", async () => {
+    const adapter = `
+        require("node:readline").createInterface({input:process.stdin}).on("line", line => {
+            const { id, method, params } = JSON.parse(line);
+            const send = result => console.log(JSON.stringify({ jsonrpc:"2.0", id, result }));
+            if (method === "initialize") send({protocolVersion:1,agentCapabilities:{sessionCapabilities:{options:{}}}});
+            else if (method === "session/options" && params.cwd && !params.mcpServers)
+                send({configOptions:[{id:"model",options:[{name:"Preview",value:"p"}]}]});
+            else process.exit(1);
+        });
+    `;
+    const profile = { ...agent, command: process.execPath, args: ["-e", adapter] };
+    const result = await inspectAgent(profile, process.cwd(), new AbortController().signal);
+    assert.deepEqual(result, { models: [{name:"Preview",value:"p"}], efforts: [] });
+});
+
 test("connection test discovers grouped models and model-specific effort without sending a prompt", async () => {
     const adapter = `
         require("node:readline").createInterface({input:process.stdin}).on("line", line => {

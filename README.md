@@ -126,15 +126,19 @@ history is shown explicitly while the discussion remains readable.
 ## CodeReview
 
 Open **procode: Configure Code Reviewers** in the Command Palette.
-Choose **Add reviewer** or duplicate an existing profile. Enter any provider
-label and select a trusted ACP v1 stdio adapter installed on your machine.
-Use a command on PATH or browse to its executable. Add each argument
+Choose **Add reviewer** or duplicate an existing profile. Select a provider.
+Codex uses `npx` to run `@agentclientprotocol/codex-acp@2.18.0` on demand.
+Claude, Gemini and Vibe use installed `claude-agent-acp`, `gemini --acp`
+and `vibe-acp` commands on PATH. Use **Advanced** to override a command
+or **Custom** for another ACP v1 stdio adapter. Enter each argument
 separately, without shell quotes. Authenticate through the adapter.
 
-**Test connection** starts a session without sending a review prompt.
-Choose a model and reasoning effort from the adapter's suggestions, enter
-IDs manually or leave them blank for defaults. Add optional instructions,
-switch reviewers on or off and save. The server reads changes on submission.
+**Connect & load models** reads [ACP session options](https://agentclientprotocol.com/protocol/v1/session-config-options)
+without sending a review prompt. Codex has a built-in fallback list.
+Connected agents supply their own choices. Switching models resets
+reasoning effort and loads that model's choices. Both menus allow a custom
+ID or the agent default. Add optional instructions, switch reviewers on
+or off and save. The server reads changes on submission.
 
 Profiles are shared in `.coboard/review-agents.jsonl` in the active board
 folder. Keep credentials out of the file. On each machine, use **Review and
