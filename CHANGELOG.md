@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.4.0 — 2026-12-29
+
+### Code review
+
+- Use the new `codereview` MCP server to review a Git diff in a repository or worktree, with or without a board ticket. The author checks acceptance criteria, project conventions and possible simplifications before submitting the same diff to reviewers in parallel. No lap setup is required.
+- Run **procode: Configure Code Reviewers** to choose installed ACP agents, models, reasoning levels and extra instructions. Use Codex, Claude, Gemini, Mistral Vibe, OpenCode or a custom ACP command. Procode saves the team in `.coboard/review-agents.jsonl` and uses each agent’s existing sign-in. It downloads no agents.
+- Open a ticket to browse numbered sessions and each reviewer’s report. Standalone reviews stay in memory. The MCP response reminds the author to verify findings before acting on them.
+
+### Board
+
+- Tickets now support categories, structured acceptance criteria and an optional **Review required** switch. Existing tickets still open without these fields.
+- Requested changes update the ticket status. Unanimous approval leaves the ticket in review for you to close. When review is required, agents cannot mark the ticket done without a current approval. You can override that check in VS Code.
+
 ## 0.3.2 — 2026-10-31
 
 ### lap

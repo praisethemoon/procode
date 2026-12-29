@@ -22,7 +22,7 @@ import { ARCHIVED_MODES, CATEGORIES, ArchivedMode, PRIORITIES, SIZES, TICKET_STA
 import { search, view } from "./query";
 import { requireApproval, Board, BoardError, CreateInput, Fields, locateBoard, staleParentMessage } from "./store";
 
-const VERSION = "0.3.2";
+const VERSION = "0.4.0";
 
 const INSTRUCTIONS = `coboard is the project's board, shared by developers and agents.
 Epics (E-<n>) contain milestones (M-<n>); tickets (T-<n>) always belong to an epic and optionally to one of its milestones.
