@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Ask is included and enabled by default. Agents can open question forms in VS Code. Turn it off with **procode: Choose MCP Servers…** or set `"procode.mcp.ask": false`.
+- Saving reviewers and connecting to an adapter no longer open confirmation dialogs. Unapproved commands appear inline.
+
 ## 0.4.0 — 2026-12-29
 
 ### Code review

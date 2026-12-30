@@ -1,6 +1,6 @@
 /* Loads the built dist/out/extension.js against a stand-in for the `vscode`
  * module and checks what an install would rely on:
- *   - all three parts activate without an error message
+ *   - all parts activate without an error message
  *   - every command the generated manifest contributes is registered
  *   - every icon a view container or view names as a file is in dist/
  *   - the MCP definitions run files that exist in dist/, with the CLIs the
@@ -18,10 +18,7 @@
  *   node scripts/check.mjs      (after npm run build --workspace combined)
  *   node scripts/check.mjs --target <vsce target>   (after a platform build)
  *
- * A build made with --with-ask is checked with ask in it: its tab's command
- * registered, and its server listening inside the extension, defined for
- * VS Code over HTTP, answering, and written into .mcp.json as an http entry;
- * any other build must carry nothing of it.
+ * Each build checks that Ask answers over HTTP and can be turned off.
  *
  * Works only in a directory under the system temp dir, and deletes nothing. */
 
@@ -37,7 +34,6 @@ const here = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const dist = path.join(here, "dist");
 const manifest = JSON.parse(fs.readFileSync(path.join(dist, "package.json"), "utf8"));
 const folder = fs.mkdtempSync(path.join(os.tmpdir(), "procode-check-"));
-const withAsk = fs.existsSync(path.join(dist, "out", "parts", "ask.js"));
 /* ask's server's address, once the check has found it. */
 let askAt;
 fs.writeFileSync(path.join(folder, ".mcp.json"), JSON.stringify({ mcpServers: { other: { command: "x" } } }));
@@ -227,9 +223,9 @@ assert.deepEqual(defs.map((d) => d.label), [
     "kb: the knowledge base",
     "techdocs: pages agents publish",
     "codereview: independent code reviews",
-    ...(withAsk ? ["ask: questions as a form"] : []),
+    "ask: questions as a form",
 ]);
-if (withAsk) {
+{
     assert.ok(registered.has("ask.openPending"), "ask's tab started with the other parts");
     assert.ok(fs.existsSync(path.join(dist, "out", "media", "ask.js")), "ask's webview is in out/media");
     // ask's server runs inside the extension: VS Code is given its address,
@@ -240,9 +236,6 @@ if (withAsk) {
     assert.equal(askDef.version, manifest.version);
     const listed = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }) });
     assert.deepEqual((await listed.json()).result.tools.map((t) => t.name), ["ask", "ask_wait"], "ask's server answers at that address");
-} else {
-    assert.equal(fs.existsSync(path.join(dist, "out", "parts")), false, "a build without --with-ask carries no optional part");
-    assert.doesNotMatch(JSON.stringify(manifest), /"ask\./, "nor anything of ask in its manifest");
 }
 for (const d of defs) {
     assert.equal(d.command, process.execPath);
@@ -358,8 +351,8 @@ earlier.mcpServers.artifacts = { command: "x", args: ["/old/procode/out/mcp/arti
 fs.writeFileSync(path.join(folder, ".mcp.json"), JSON.stringify(earlier));
 await registered.get("procode.setUpMcp")("claude");
 const written = JSON.parse(fs.readFileSync(path.join(folder, ".mcp.json"), "utf8"));
-assert.deepEqual(Object.keys(written.mcpServers).sort(), [...(withAsk ? ["ask"] : []), "coboard", "codereview", "kb", "other", "techdocs"]);
-if (withAsk) {
+assert.deepEqual(Object.keys(written.mcpServers).sort(), ["ask", "coboard", "codereview", "kb", "other", "techdocs"]);
+{
     assert.deepEqual(Object.keys(written.mcpServers.ask), ["type", "url", "timeout"], "ask is an http entry: Claude Code connects to VS Code");
     assert.equal(written.mcpServers.ask.timeout, 1_800_000);
 }
@@ -378,9 +371,12 @@ assert.deepEqual(ext.withServers({ mcpServers: { artifacts: theirs } }, []).mcpS
 assert.equal(registered.has("procode.registerClaudeMcp"), false, "Claude Code is set up per project only");
 
 // ------------------------------------------------------------ on and off
-// Every server has a switch, contributed on by default; ask's only with ask.
+// Every server has a switch, contributed on by default.
 const switches = manifest.contributes.configuration.flatMap((c) => Object.keys(c.properties ?? {})).filter((k) => k.startsWith("procode.mcp."));
-assert.deepEqual(switches, ["coboard", "kb", "techdocs", "codereview", ...(withAsk ? ["ask"] : [])].map((n) => `procode.mcp.${n}`));
+assert.deepEqual(switches, ["coboard", "kb", "techdocs", "codereview", "ask"].map((n) => `procode.mcp.${n}`));
+const askSetting = manifest.contributes.configuration.find(c => c.properties?.["procode.mcp.ask"]).properties["procode.mcp.ask"];
+assert.equal(askSetting.type, "boolean");
+assert.equal(askSetting.default, true);
 const mcpFile = () => JSON.parse(fs.readFileSync(path.join(folder, ".mcp.json"), "utf8")).mcpServers;
 const labels = async () => (await mcpProvider.provideMcpServerDefinitions()).map((d) => d.label.split(":")[0]);
 const choose = async (keep) => {
@@ -394,18 +390,18 @@ const choose = async (keep) => {
 infos.length = 0;
 await choose(["coboard", "techdocs", "ask"]);
 assert.equal(settings["procode.mcp.kb"], false);
-assert.deepEqual(await labels(), ["coboard", "techdocs", ...(withAsk ? ["ask"] : [])], "a server turned off leaves VS Code's agent");
+assert.deepEqual(await labels(), ["coboard", "techdocs", "ask"], "a server turned off leaves VS Code's agent");
 assert.ok(infos.some((m) => /MCP servers that are on changed/.test(m)), "an update of .mcp.json is offered");
 // The setup takes procode's kb entry out and keeps everything else.
 await registered.get("procode.setUpMcp")("claude");
-assert.deepEqual(Object.keys(mcpFile()).sort(), [...(withAsk ? ["ask"] : []), "coboard", "other", "techdocs"]);
+assert.deepEqual(Object.keys(mcpFile()).sort(), ["ask", "coboard", "other", "techdocs"]);
 assert.match(infos.at(-1), /kb and codereview \(turned off\) were taken out/);
 // A kb entry set up by hand is not procode's to take out.
 fs.writeFileSync(path.join(folder, ".mcp.json"), JSON.stringify({ mcpServers: { ...mcpFile(), kb: { command: "my-kb" } } }));
 await registered.get("procode.setUpMcp")("claude");
 assert.deepEqual(mcpFile().kb, { command: "my-kb" }, "a hand-made entry stays");
 assert.deepEqual(ext.writtenEntries({ mcpServers: { kb: { command: "my-kb" } } }, ["kb"]), []);
-if (withAsk) {
+{
     // ask's switch stops its server, and turning it back on restarts it on the same port.
     const answers = async () => fetch(askAt, { method: "POST", headers: { "content-type": "application/json" }, body: '{"jsonrpc":"2.0","id":1,"method":"ping"}' }).then((r) => r.status, () => "refused");
     assert.equal(await answers(), 200);
@@ -413,6 +409,8 @@ if (withAsk) {
     await new Promise((r) => setTimeout(r, 100));
     assert.equal(await answers(), "refused", "ask's server stops when it is turned off");
     assert.deepEqual(await labels(), ["coboard", "techdocs"]);
+    await registered.get("procode.setUpMcp")("claude");
+    assert.ok(!mcpFile().ask, "disabled Ask is removed from project configuration");
     await choose(["coboard", "techdocs", "ask"]);
     await new Promise((r) => setTimeout(r, 100));
     assert.equal(await answers(), 200, "and listens again, at the same address, when turned back on");
@@ -420,7 +418,7 @@ if (withAsk) {
 }
 await choose(mcpNamesAll());
 function mcpNamesAll() {
-    return ["coboard", "kb", "techdocs", "codereview", ...(withAsk ? ["ask"] : [])];
+    return ["coboard", "kb", "techdocs", "codereview", "ask"];
 }
 assert.deepEqual(await labels(), mcpNamesAll(), "all back on");
 
@@ -539,7 +537,7 @@ assert.ok(toml.startsWith(mine), "the person's settings and servers are kept as 
 for (const n of mcpNamesAll()) assert.ok(toml.includes(`[mcp_servers.${n}]\n`), `${n} is in .codex/config.toml`);
 assert.ok(toml.includes('COBOARD_AUTHOR = "codex"'), "Codex's board comments are signed");
 assert.ok(toml.includes(`args = [${JSON.stringify(defs[1].args[0])}]`), "Codex runs the same script as VS Code's agent");
-if (withAsk) assert.ok(toml.includes("tool_timeout_sec = 1800"), "ask's long calls are allowed");
+assert.ok(toml.includes("tool_timeout_sec = 1800"), "ask's long calls are allowed");
 assert.match(infos.at(-1), /Codex reads .codex\/config.toml only in a project it trusts/);
 await registered.get("procode.setUpMcp")("codex");
 assert.equal(read(codexFile), toml, "running it again changes nothing");
@@ -563,5 +561,5 @@ assert.deepEqual(tree(path.join(folder, ".claude")).map((f) => `${f}:${read(path
 
 // Stops what the parts started (ask's server among them), so the check ends.
 for (const d of ctx.subscriptions) d.dispose?.();
-console.log(`check: ${registered.size} commands registered, ${defs.length + (withAsk ? 1 : 0)} MCP servers${withAsk ? " (ask's over HTTP)" : ""}, no errors`);
+console.log(`check: ${registered.size} commands registered, ${defs.length + 1} MCP servers (Ask over HTTP), no errors`);
 console.log(`check: workspace ${folder}`);

@@ -8,20 +8,15 @@
  *   npm run package --workspace combined -- --target darwin-arm64 --bin <dir>
  *       one platform's procode-<version>-<target>.vsix, carrying the lap
  *       and kb found in <dir> (relative to where npm was run)
- *   npm run package --workspace combined -- --with-ask
- *       also carries ask, the experimental question form (specs/ask.md),
- *       in out/parts/ask.js: its tab and its MCP server, which runs inside
- *       the extension over HTTP. Without the flag the package has nothing
- *       of it.
  *
  * dist/ holds:
- *   package.json   generated: the four extensions' contributions merged, plus
+ *   package.json   generated: the five extensions' contributions merged, plus
  *                  procode's own command and MCP provider
- *   out/extension.js   the entry, with Lap History, Knowledge, the Board and
- *                      techdocs bundled in
- *   out/media/         the webview assets of Lap History, Knowledge, the Board and techdocs
+ *   out/extension.js   the entry, with Lap History, Knowledge, the Board,
+ *                      techdocs and Ask bundled in
+ *   out/media/         the webview assets of Lap History, Knowledge, the Board, techdocs and Ask
  *   out/pdfjs/         pdf.js, which Knowledge imports at runtime to read PDFs
- *   out/mcp/coboard.js, out/mcp/kb.js, out/mcp/techdocs.js
+ *   out/mcp/coboard.js, out/mcp/kb.js, out/mcp/techdocs.js, out/mcp/codereview.js
  *                      the MCP servers, one file each
  *   media/             the parts' view icons, and procode-views.svg for the
  *                      one activity-bar container that holds their views
@@ -41,8 +36,7 @@ const here = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repo = path.resolve(here, "..", "..");
 const dist = path.join(here, "dist");
 const VERSION = JSON.parse(fs.readFileSync(path.join(here, "package.json"), "utf8")).version;
-const WITH_ASK = process.argv.includes("--with-ask");
-const PARTS = ["lap-vscode", "index-vscode", "coboard-vscode", "techdocs-vscode", ...(WITH_ASK ? ["ask-vscode"] : [])];
+const PARTS = ["lap-vscode", "index-vscode", "coboard-vscode", "techdocs-vscode", "ask-vscode"];
 
 /* A platform package: --target and --bin go together, and the CLIs are
  * checked against the target before anything is built. */
@@ -115,14 +109,13 @@ contributes.commands.push(
     { command: "procode.chooseMcpServers", title: "Choose MCP Servers…", category: "procode" },
 );
 contributes.mcpServerDefinitionProviders = [{ id: "procode.mcp", label: "procode" }];
-/* A switch per MCP server (src/extension.ts, "on and off"), ask's only in a
- * build that carries it. */
+/* A switch per MCP server. */
 const MCP_SWITCHES = [
     ["coboard", "the board: epics, milestones, tickets and their lap sessions"],
     ["kb", "the knowledge base: search and file documentation"],
     ["techdocs", "pages agents publish for you to read"],
     ["codereview", "request independent reviews from configured ACP agents"],
-    ...(WITH_ASK ? [["ask", "questions as a form in an editor tab (its server runs inside VS Code)"]] : []),
+    ["ask", "open question forms in editor tabs over a local HTTP connection. Turning this off stops the server and cancels pending requests"],
 ];
 (contributes.configuration ??= []).push({
     title: "procode",
@@ -256,12 +249,6 @@ await esbuild.build({
     logLevel: "warning",
     external: ["vscode"],
 });
-// An optional part's host bundle, already self-contained (its own build
-// inlined its store), loaded by src/extension.ts when present.
-if (WITH_ASK) {
-    fs.mkdirSync(path.join(dist, "out", "parts"));
-    fs.copyFileSync(path.join(repo, "packages", "ask-vscode", "out", "extension.js"), path.join(dist, "out", "parts", "ask.js"));
-}
 for (const [name, entry] of [
     ["coboard", `require(${JSON.stringify(path.join(repo, "packages/coboard/out/mcp.js"))}).main();`],
     ["codereview", `require(${JSON.stringify(path.join(repo, "packages/coboard/out/codereview.js"))}).main();`],
@@ -291,8 +278,7 @@ if (process.argv.includes("--package")) {
     // A .vsix that would fail to start is not worth producing.
     const checked = TARGET ? ["--target", TARGET] : [];
     execFileSync(process.execPath, [path.join(here, "scripts", "check.mjs"), ...checked], { cwd: here, stdio: "inherit" });
-    // A build with ask is named for it, so it is never mistaken for the one to publish.
-    const name = ["procode", VERSION, ...(TARGET ? [TARGET] : []), ...(WITH_ASK ? ["ask"] : [])].join("-");
+    const name = ["procode", VERSION, ...(TARGET ? [TARGET] : [])].join("-");
     const out = path.join(here, `${name}.vsix`);
     const target = TARGET ? ["--target", TARGET] : [];
     node(bin("@vscode", "vsce", "vsce"), ["package", "--no-dependencies", ...target, "--out", out], dist);

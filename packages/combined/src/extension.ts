@@ -1,4 +1,4 @@
-/* procode: Lap History, Knowledge, the Board and techdocs as one extension.
+/* procode: Lap History, Knowledge, the Board, techdocs and Ask as one extension.
  *
  * Each part is the extension it always was — its own activate(), its own
  * views and commands (the manifest is merged from theirs at build time) — and
@@ -25,35 +25,21 @@ export { codexToml, commandFor, folderHash, forAgent, outdated, place, resolveCl
 interface Part {
     activate(ctx: vscode.ExtensionContext): unknown;
     deactivate?(): unknown;
-    /** ask's: the address its MCP server listens on, once it does. */
-    whenServed?(): Promise<string | undefined>;
-    /** ask's: told each time its server starts (with the address) or stops. */
-    onServing?(fn: (url: string | undefined) => void): () => void;
 }
 
-/* Parts a build adds only when asked to (scripts/build.mjs --with-ask). Each
- * is its own bundle in out/parts/, found when the extension loads, so a build
- * without one carries nothing of it and this file names it only here. */
-const OPTIONAL = ["ask"] as const;
+const ASK = require("../../ask-vscode/out/extension.js") as Part & {
+    whenServed(): Promise<string | undefined>;
+    onServing(fn: (url: string | undefined) => void): () => void;
+};
 
-function optionalParts(): [string, Part][] {
-    return OPTIONAL.map((name) => [name, path.join(__dirname, "parts", `${name}.js`)] as const)
-        .filter(([, file]) => fs.existsSync(file))
-        .map(([name, file]) => [name, require(file) as Part]);
-}
-
-/* The built extensions, bundled into this one by esbuild, then any optional
- * part this build carries. */
 const PARTS: readonly [string, Part][] = [
     ["Lap History", require("../../lap-vscode/out/extension.js") as Part],
     ["Knowledge", require("../../index-vscode/out/extension.js") as Part],
     ["Board", require("../../coboard-vscode/out/extension.js") as Part],
     ["techdocs", require("../../techdocs-vscode/out/extension.js") as Part],
-    ...optionalParts(),
+    ["ask", ASK],
 ];
 
-/* ask's part, in a build that carries it. Its MCP server runs inside it. */
-const ASK = PARTS.find(([name]) => name === "ask")?.[1];
 /* Its address once listening; read by servers(). */
 let askUrl: string | undefined;
 
@@ -110,7 +96,7 @@ export type Server =
 
 /* The servers this build can run, in the order they are listed. */
 export function mcpNames(): string[] {
-    return ["coboard", "kb", "techdocs", "codereview", ...(ASK ? ["ask"] : [])];
+    return ["coboard", "kb", "techdocs", "codereview", "ask"];
 }
 
 export function mcpEnabled(name: string): boolean {
@@ -171,7 +157,7 @@ function allServers(ctx: vscode.ExtensionContext): Server[] {
             args: [script("codereview")],
             env: { ...node, ...boardFolder() },
         },
-        // Only in a build made with --with-ask, once its server listens.
+        // Expose Ask once the local server is listening.
         // Claude Code drops an HTTP call silent for 5 minutes; ask's sends
         // progress while it waits, and the timeout (which also floors that
         // idle limit) is a second guard, above ask's own 25-minute wait.
@@ -194,7 +180,7 @@ function registerWithVsCode(ctx: vscode.ExtensionContext): void {
     }
     const changed = new vscode.EventEmitter<void>();
     // ask's server comes up after activation: VS Code is told when it does.
-    ASK?.onServing?.(() => changed.fire());
+    ASK.onServing(() => changed.fire());
     ctx.subscriptions.push(
         changed,
         vscode.workspace.onDidChangeConfiguration((e) => {
@@ -299,7 +285,7 @@ async function pickAgent(title: string, id?: AgentId): Promise<Agent | undefined
 async function setUpMcp(ctx: vscode.ExtensionContext, id?: AgentId): Promise<void> {
     const a = await pickAgent("procode: Set Up MCP Servers for…", id);
     if (!a) return;
-    await ASK?.whenServed?.(); // so ask's address is there to write
+    await ASK.whenServed(); // so ask's address is there to write
     const file = mcpFilePath(a);
     if (!file) {
         void vscode.window.showWarningMessage(`procode: open a folder first; ${a.label}'s MCP servers are set per project.`);
@@ -544,14 +530,14 @@ function installClis(ctx: vscode.ExtensionContext): void {
 
 export function activate(ctx: vscode.ExtensionContext): void {
     installClis(ctx);
-    ASK?.onServing?.((url) => {
+    ASK.onServing((url) => {
         askUrl = url;
     });
     for (const [name, part] of PARTS) {
         try {
             void part.activate(ctx);
         } catch (e) {
-            // One part failing to start must not take the other two with it.
+            // One part failing to start must not take the others with it.
             void vscode.window.showErrorMessage(`procode: ${name} failed to start: ${(e as Error).message}`);
         }
     }
@@ -565,7 +551,7 @@ export function activate(ctx: vscode.ExtensionContext): void {
         vscode.commands.registerCommand("procode.addSkills", (id?: AgentId) => addSkills(ctx, id)),
     );
     // After ask's server listens, so its entry is checked too.
-    void Promise.resolve(ASK?.whenServed?.()).then(() => checkAgentMcp(ctx));
+    void ASK.whenServed().then(() => checkAgentMcp(ctx));
     checkSkills(ctx);
     checkClis();
 }
