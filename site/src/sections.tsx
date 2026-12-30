@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Alert, Code, Heading, Image, Link, Paragraph, Table } from "baukasten-ui/core";
 import { Accordion, AccordionItem } from "baukasten-ui/extra";
 
+import askShot from "../../assets/ask.webp";
 import reviewShot from "../../assets/code-review.webp";
 import coboardShot from "../../assets/coboard.webp";
 import kbShot from "../../assets/kb.webp";
@@ -133,8 +134,8 @@ const intro: Section = {
                 </li>
                 <li>
                     Open your project's folder in VS Code and run <strong>procode: Set Up MCP</strong> from the Command
-                    Palette, then pick Claude Code or Codex. It adds the <Code>coboard</Code>, <Code>kb</Code> and{" "}
-                    <Code>techdocs</Code> servers to the project's <Code>.mcp.json</Code> or{" "}
+                    Palette, then pick Claude Code or Codex. It adds the enabled servers
+                    (<Code>coboard</Code>, <Code>kb</Code>, <Code>techdocs</Code>, <Code>codereview</Code> and <Code>ask</Code>) to the project's <Code>.mcp.json</Code> or{" "}
                     <Code>.codex/config.toml</Code> and keeps any others there.
                 </li>
                 <li>
@@ -152,6 +153,12 @@ const intro: Section = {
                 VS Code's own agent gets the MCP servers without any setup. When you install a newer procode, it
                 notices an outdated <Code>.mcp.json</Code> or older skills and offers to update them.
             </Paragraph>
+            <Heading level={3}>Ask</Heading>
+            <Paragraph>
+                Agents can ask questions in a VS Code tab. Select an option to see its preview, add a note,
+                or ask for more detail. To turn Ask off, disable <Code>procode.mcp.ask</Code> in Settings.
+            </Paragraph>
+            <Shot src={askShot} alt="Ask form with the approval summary selected and a preview on the right" caption="Compare layouts before the agent builds one." />
         </>
     ),
 };

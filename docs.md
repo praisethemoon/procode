@@ -8,6 +8,8 @@ When your agent needs a decision, Ask opens a form in a VS Code tab.
 Answer in any order, skip questions, or ask for clarification. Run
 **ask: Open Pending Questions** to return to a pending form.
 
+![Ask showing three layout choices and a live preview of the selected approval summary](assets/ask.webp)
+
 Every build includes Ask. Its MCP server runs inside VS Code on
 `127.0.0.1` while the project is open. Keep that window open when using
 Ask from Claude Code or Codex. Forms stay in memory.
