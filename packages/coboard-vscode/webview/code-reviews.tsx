@@ -78,6 +78,12 @@ function Report({ report }: { report: AgentReport }) {
         <div className="cb-code-meta">{[provider, model, effort && effort + " effort"].filter(Boolean).join(" · ")}</div>
         <Markdown text={report.report} />
         <Findings reports={[report]} summary={false} />
+        {report.extraLogs && <details className="cb-code-reflection">
+            <summary><Icon name="chevron-right" />Extra logs
+                {verdict === "failed" && <span className="cb-code-meta">Raw response</span>}
+            </summary>
+            <pre className="cb-code-logs" tabIndex={0}>{report.extraLogs}</pre>
+        </details>}
     </>;
 }
 

@@ -80,6 +80,8 @@ export interface AgentReport {
     finished: string;
     verdict: "approved" | "changes_requested" | "failed";
     report: string;
+    /** Visible progress text, or the raw visible response when review failed. */
+    extraLogs?: string;
     findings: { severity: "blocker" | "major" | "minor" | "suggestion", description: string, file?: string, line?: number }[];
 }
 

@@ -198,6 +198,12 @@ fallback until the project saves its own list, even if that list is empty.
 ![A ticket with two reviewer tabs and an approved review session](assets/code-review.webp)
 
 Each ticket session groups the author's answers and all reviewer reports.
+Open a reviewer's tab and expand **Extra logs** to read progress messages.
+If the audit fails, this section shows the visible reply received so far,
+up to 200,000 characters. These logs are saved with the ticket and excluded
+from later review prompts. Only the final structured report determines the
+reviewer's verdict.
+
 A change request sets the ticket to **Changes requested**. Unanimous approval
 leaves it in **Review** for closure. A failed reviewer cannot approve.
 Changes to the selected patch during review invalidate the result.

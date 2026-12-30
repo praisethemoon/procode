@@ -1218,6 +1218,17 @@ body {
 .cb-code-finding .cb-md > :first-child { margin-top: 0; }
 .cb-code-reflection { margin-top: 16px; padding-top: 12px; border-top: var(--review-line); }
 .cb-code-reflection > div { margin-top: 14px; }
+.cb-code-logs {
+    margin: 12px 0 0;
+    padding: 12px;
+    max-height: 20rem;
+    overflow: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-family: var(--vscode-editor-font-family, monospace);
+    background: var(--bk-color-background-secondary);
+    border-radius: var(--bk-radius-sm);
+}
 @container (max-width: 450px) {
     .cb-code-session > summary time { flex-basis: 100%; margin-left: 26px; }
     .cb-code-row .cb-code-end { margin-left: 0; }

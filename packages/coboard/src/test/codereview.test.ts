@@ -23,8 +23,10 @@ require("readline").createInterface({input:process.stdin}).on("line", line => {
     if (method === "session/prompt") {
         if (configOptions[0].currentValue !== "test" || !params.prompt[0].text.includes("new behavior")) process.exit(1);
         const text = JSON.stringify({verdict:process.argv[1], report:"Report", findings:[]});
-        for (const part of [text.slice(0,10), text.slice(10)])
-            send({method:"session/update",params:{sessionId:"s",update:{sessionUpdate:"agent_message_chunk",content:{type:"text",text:part}}}});
+        if (params.prompt[0].text.includes("Checking the cache.")) process.exit(1);
+        const chunks = process.argv[1].startsWith("[") ? JSON.parse(process.argv[1]) : [[text.slice(0,10)], [text.slice(10)]];
+        for (const [part,messageId,sessionUpdate="agent_message_chunk"] of chunks)
+            send({method:"session/update",params:{sessionId:"s",update:{sessionUpdate,messageId,content:{type:"text",text:part}}}});
         send({id,result:{stopReason:"end_turn"}});
     }
 });
@@ -87,6 +89,49 @@ test("one session groups multiple streamed reports, with verification advice onl
     assert.equal(saved.codeReviews?.[0].reports.length, 2);
     assert.equal(saved.codeReviews?.[0].reflection.length, 5);
     assert.ok(!fs.readFileSync(board.logPath, "utf8").includes(reminder));
+    assert.throws(() => board.update("T-1", { status: "done" }), /requires an approved/);
+});
+
+test("visible progress stays in the reviewer tab, outside the verdict and later prompts", async () => {
+    const raw = JSON.stringify({ verdict: "approved", report: 'Found "}" and { plus a trailing slash \\', findings: [] });
+    const chunks = JSON.stringify([
+        ["Checking the cache.", "a"], ["hidden thought", "a", "agent_thought_chunk"],
+        ["tool payload", "a", "tool_call"], ["Checking regressions.", "b"],
+        ["```json\n" + raw.slice(0, 12), "c"], [raw.slice(12) + "\n```", "c"],
+    ]);
+    const { board, call, start, ticket } = fixture(chunks, "approved");
+    const args = ticket();
+    for (let i = 0; i < 2; i++) {
+        const response = await call("review_get", { id: await start(args) });
+        assert.match(response, /Checking the cache/);
+        const session = (new Board(board.root).get("T-1") as Ticket).codeReviews!.at(-1)!;
+        assert.equal(session.outcome, "approved");
+        assert.equal(session.reports[0].report, JSON.parse(raw).report);
+        assert.equal(session.reports[0].extraLogs, "Checking the cache.\n\nChecking regressions.");
+        assert.ok(!("extraLogs" in session.reports[1]));
+    }
+    assert.doesNotMatch(fs.readFileSync(board.logPath, "utf8"), /hidden thought|tool payload/);
+});
+
+test("without message IDs only the terminal report counts, including blocking findings", async () => {
+    const earlier = JSON.stringify({ verdict: "approved", report: "Draft", findings: [] });
+    const final = JSON.stringify({ verdict: "approved", report: "Final", findings: [{ severity: "major", description: "Broken" }] });
+    const { board, call, start, ticket } = fixture(JSON.stringify([[earlier], ["Still checking."], [final]]));
+    await call("review_get", { id: await start(ticket()) });
+    const session = (board.get("T-1") as Ticket).codeReviews![0];
+    assert.equal(session.outcome, "changes_requested");
+    assert.equal(session.reports[0].report, "Final");
+    assert.equal(session.reports[0].extraLogs, earlier + "Still checking.");
+});
+
+test("a broken final message keeps the raw reply and never promotes an earlier approval", async () => {
+    const earlier = JSON.stringify({ verdict: "approved", report: "Draft", findings: [] });
+    const { board, call, start, ticket } = fixture(JSON.stringify([[earlier, "a"], ["{invalid}", "b"]]));
+    await call("review_get", { id: await start(ticket()) });
+    const session = (board.get("T-1") as Ticket).codeReviews![0];
+    assert.equal(session.outcome, "incomplete");
+    assert.equal(session.reports[0].verdict, "failed");
+    assert.equal(session.reports[0].extraLogs, earlier + "\n\n{invalid}");
     assert.throws(() => board.update("T-1", { status: "done" }), /requires an approved/);
 });
 
