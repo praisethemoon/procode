@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Alert, Code, Heading, Image, Link, Paragraph, Table } from "baukasten-ui/core";
 import { Accordion, AccordionItem } from "baukasten-ui/extra";
 
+import reviewShot from "../../assets/code-review.webp";
 import coboardShot from "../../assets/coboard.webp";
 import kbShot from "../../assets/kb.webp";
 import lapShot from "../../assets/lap.webp";
@@ -404,7 +405,7 @@ const coboard: Section = {
                 alternative to an agent's plan: you can always see where the work is, comment on tickets, and read
                 what the agent did for each one.
             </Paragraph>
-            <Shot src={coboardShot} alt="The Board view: epics, milestones and tickets, with a ticket open" caption="The Board, with a ticket and its lap sessions open." />
+            <Shot src={coboardShot} alt="A ticket beside its parent epic in the Board" caption="Read a ticket alongside the other work in its epic." />
 
             <Heading level={3}>How it works</Heading>
             <ul>
@@ -432,6 +433,9 @@ const coboard: Section = {
                     MCP server) points it at another folder's board.
                 </li>
             </ul>
+
+            <Heading level={3}>Code review</Heading>
+            <Shot src={reviewShot} alt="An approved session with two reviewer tabs and a list of findings" caption="Open a review session on the ticket to compare findings from each reviewer." />
 
             <Heading level={3}>How it uses lap</Heading>
             <Paragraph>
@@ -466,7 +470,7 @@ const lapHistory: Section = {
                 Lap History is the extension's view of a lap repository: a live tree of sessions and their commits,
                 each with its intent and behavior.
             </Paragraph>
-            <Shot src={lapShot} alt="The Lap History view beside a diff of one commit" caption="Lap History, with one commit's diff and its description." />
+            <Shot src={lapShot} alt="Lap History beside a session’s changed files and inline diff" caption="Review the changes in a Lap session by file or by intent." />
             <ul>
                 <li>
                     Sessions are listed newest first, with their purpose, commit count and a marker on the active one.
