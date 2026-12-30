@@ -158,8 +158,8 @@ ID or the agent default. Add optional instructions, switch reviewers on
 or off and save. The server reads changes on submission.
 
 Profiles are shared in `.coboard/review-agents.jsonl` in the active board
-folder. Keep credentials out of the file. On each machine, use **Review and
-allow** to check imported commands before use. Local approval applies to the
+folder. Keep credentials out of the file. On each machine, check imported commands
+before clicking **Save and allow**. Local approval applies to the
 exact saved file. Existing `~/.procode/reviewers.json` profiles remain the
 fallback until the project saves its own list, even if that list is empty.
 

@@ -141,12 +141,17 @@ function Editor() {
                     {dirty ? "Discard" : "Reload"}
                 </Button>
                 <Button disabled={!!busy || (!dirty && saved.trusted && saved.source !== "legacy")} onClick={save}>
-                    {busy === "save" ? "Saving…" : !saved.trusted ? "Review and allow" : saved.source === "legacy" ? "Save to project" : "Save changes"}
+                    {busy === "save" ? "Saving…" : !saved.trusted ? "Save and allow" : saved.source === "legacy" ? "Save to project" : "Save changes"}
                 </Button>
             </div>
         </header>
         {saved.source === "legacy" && <p className="ra-notice">These are your global reviewers. Saving copies all listed profiles to this project. Remove any private settings first.</p>}
-        {!saved.trusted && <p className="ra-notice">These project settings have not been approved on this computer. Check the commands before allowing them.</p>}
+        {!saved.trusted && <div className="ra-notice">
+            Check these project commands before connecting or saving. Saving allows enabled reviewers to run on this computer.
+            {list.filter(p => p.enabled).map((p, i) => <div key={i}>
+                <strong>{p.name}</strong> <code style={{ overflowWrap: "anywhere" }}>{[p.command, ...p.args].map(s => JSON.stringify(s)).join(" ")}</code>
+            </div>)}
+        </div>}
         {error && <p role="alert" className="ra-error">{error}</p>}
         {confirm && <div className="ra-notice ra-row">
             {confirm === "remove" ? "Remove " + (current.name || "this reviewer") + " from the list?" : "Discard all edits and reload from disk?"}

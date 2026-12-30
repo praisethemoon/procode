@@ -1,5 +1,5 @@
 import * as vscode from "vscode";
-import { commandFor, inspectAgent, ReviewAgents, type Reviewer, type ReviewSettings } from "coboard";
+import { inspectAgent, ReviewAgents, type Reviewer, type ReviewSettings } from "coboard";
 
 export type EditorRequest =
     | { type: "load" | "browse" }
@@ -15,11 +15,6 @@ export type EditorResponse =
 
 const editors = new Map<string, vscode.WebviewPanel>();
 
-function launchLine(p: Reviewer) {
-    const launch = commandFor(p);
-    return p.name + "  " + [launch.command, ...launch.args].map(s => JSON.stringify(s)).join(" ");
-}
-
 export function configureReviewers(ctx: vscode.ExtensionContext, root: string, cwd: string,
     html: (view: vscode.Webview, media: vscode.Uri, script: string, id: string) => string) {
     const store = new ReviewAgents(root);
@@ -31,7 +26,6 @@ export function configureReviewers(ctx: vscode.ExtensionContext, root: string, c
     panel.iconPath = new vscode.ThemeIcon("organization");
     editors.set(store.file, panel);
     const controller = new AbortController();
-    const confirmed = new Set<string>();
     const post = (message: EditorResponse) => panel.webview.postMessage(message);
     const listener = panel.webview.onDidReceiveMessage(async (message: EditorRequest) => {
         try {
@@ -42,25 +36,10 @@ export function configureReviewers(ctx: vscode.ExtensionContext, root: string, c
             }
             if (!vscode.workspace.isTrusted) throw new Error("Trust the workspace before enabling or testing review agents.");
             if (message.type === "test") {
-                const launch = launchLine(message.profile);
-                const key = JSON.stringify([message.profile.command, message.profile.args]);
-                if (!confirmed.has(key)) {
-                    const ok = await vscode.window.showWarningMessage("Allow this adapter to load model and reasoning choices while this tab is open?",
-                        { modal: true, detail: launch + "\n\nWorking directory: " + cwd }, "Connect");
-                    if (!ok) return post({ type: "cancelled" });
-                    confirmed.add(key);
-                }
                 const result = await inspectAgent(message.profile, cwd, controller.signal);
                 return post({ type: "tested", result });
             }
             if (message.type === "save") {
-                const enabled = message.profiles.filter(p => p.enabled);
-                if (enabled.length) {
-                    const ok = await vscode.window.showWarningMessage("Allow CodeReview to run these agents for this board?",
-                        { modal: true, detail: enabled.map(launchLine).join("\n") +
-                            "\n\nProfiles are shared in " + store.file + ". Keep credentials out of this file." }, "Save and allow");
-                    if (!ok) return post({ type: "cancelled" });
-                }
                 controller.signal.throwIfAborted();
                 return post({ type: "settings", settings: store.save(message.profiles, message.revision) });
             }
