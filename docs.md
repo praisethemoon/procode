@@ -184,6 +184,9 @@ fallback until the project saves its own list, even if that list is empty.
    The scope starts at the merge base with `base` (default HEAD).
    Pass the target branch to include committed work. Check the list
    of omitted untracked files and pass the desired paths in `include`.
+   The diff, included files and project guidance share a 50-million-character
+   limit. Each included file or guidance file can be up to 50 MB. Each
+   reviewer receives the full input, so its model may have a lower limit.
 2. Answer the self-review questions. Fix issues first, then call
    `review_submit` with the request ID, answers in order and `ready: true`.
    Every enabled reviewer receives the same patch, requirements, project

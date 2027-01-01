@@ -64,6 +64,20 @@ function fixture(...votes: string[]) {
     return { board, call, start, ticket, cwd };
 }
 
+test("review requests accept large tracked diffs, new files and guidelines but reject oversized files", async () => {
+    const { cwd, call } = fixture("approved");
+    fs.writeFileSync(path.join(cwd, "feature"), "a".repeat(2_100_000));
+    fs.writeFileSync(path.join(cwd, "ENGINEERING.md"), "b".repeat(510_000));
+    const file = path.join(cwd, "new.txt");
+    fs.writeFileSync(file, "c".repeat(510_000));
+    const args = { description: "large review", include: ["new.txt"] };
+    const request = JSON.parse(await call("review_request", args));
+    assert.equal(request.hasChanges, true);
+    await call("review_cancel", { id: request.id });
+    fs.truncateSync(file, 50_000_001);
+    await assert.rejects(call("review_request", args), /exceeds 50 MB/);
+});
+
 test("all completion paths check review before side effects, editor force is explicit", async () => {
     const { board, ticket, call } = fixture();
     ticket();
