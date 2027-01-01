@@ -71,6 +71,12 @@ export interface Milestone extends Base {
 export const CATEGORIES = ["BUG", "FEATURE", "IMPROVEMENT", "REFACTOR", "PERFORMANCE", "TEST", "DOCS", "CHORE", "RESEARCH"] as const;
 export type Category = typeof CATEGORIES[number];
 
+export const DEFAULT_REVIEW_PROMPT = [
+    "Review independently. Check each acceptance criterion, the project's engineering guidelines, correctness, tests and unnecessary complexity. Cite concrete evidence.",
+    "Read the surrounding code in the original repository and implementation worktree. Trace callers, dependencies and existing patterns. Compare against the base commit when relevant.",
+    "When practical, run focused tests or build a small reproduction in your scratch directory. Copy files only if useful. Explain what you inspected, what you ran, the results and any limits on verification.",
+].join("\n\n");
+
 export interface AgentReport {
     name: string;
     provider: string;
@@ -82,7 +88,13 @@ export interface AgentReport {
     report: string;
     /** Visible progress text, or the raw visible response when review failed. */
     extraLogs?: string;
-    findings: { severity: "blocker" | "major" | "minor" | "suggestion", description: string, file?: string, line?: number }[];
+    findings: {
+        severity: "blocker" | "major" | "minor" | "suggestion";
+        verification?: "reproduced" | "verified" | "suspected";
+        description: string;
+        file?: string;
+        line?: number;
+    }[];
 }
 
 export interface CodeSession {

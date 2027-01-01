@@ -17,11 +17,15 @@ export function scope(cwd: string, worktree = ".", base = "HEAD", include: strin
     const dir = fs.realpathSync(path.resolve(cwd, worktree));
     const tree = fs.realpathSync(git(dir, "rev-parse", "--show-toplevel").trim());
     const common = (at: string) => fs.realpathSync(path.resolve(at, git(at, "rev-parse", "--git-common-dir").trim()));
-    if (common(root) !== common(tree)) throw new Error("Choose a worktree of the current repository");
+    const gitDir = common(root);
+    if (gitDir !== common(tree)) throw new Error("Choose a worktree of the current repository");
     const revision = git(tree, "rev-parse", "--verify", "--end-of-options", base + "^{commit}").trim();
     const from = git(tree, "merge-base", "HEAD", revision).trim();
     if (!Array.isArray(include) || include.some(p => typeof p !== "string")) throw new Error("Expected untracked file paths");
-    return { tree, from, include };
+    // Git lists the main checkout first. A bare repository has no primary checkout.
+    const [first, kind] = git(root, "worktree", "list", "--porcelain", "-z").split("\0");
+    const repository = kind === "bare" ? root : fs.realpathSync(first.slice("worktree ".length));
+    return { repository, tree, gitDir, from, include };
 }
 
 export function snapshot({ tree, from, include }: ReturnType<typeof scope>) {

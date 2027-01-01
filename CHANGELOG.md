@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Edit the **Common prompt** for all reviewers or reset it to the built-in guidance. Individual reviewer instructions still apply.
+- Reviewers receive both checkout paths and separate temporary folders for optional experiments. Findings can show **Reproduced**, **Verified** or **Suspected**.
 - Code reviews now accept up to 50 million characters across the diff, included files and project guidance, up from 500,000.
 - Reviewer progress messages no longer break JSON audits. Expand **Extra logs** on a reviewer’s tab to see progress or inspect a failed response.
 - Ask is included and enabled by default. Agents can open question forms in VS Code. Turn it off with **procode: Choose MCP Servers…** or set `"procode.mcp.ask": false`.

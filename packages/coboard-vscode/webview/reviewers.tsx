@@ -2,7 +2,7 @@ import { Button, Checkbox, Icon, Input, Select, Tag, TextArea } from "baukasten-
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { Reviewer, ReviewSettings } from "coboard";
-import { connectorFor, connectors as presets } from "coboard/model";
+import { DEFAULT_REVIEW_PROMPT, connectorFor, connectors as presets } from "coboard/model";
 import { builtins } from "../src/reviewer-presets";
 import type { EditorRequest, EditorResponse } from "../src/reviewers";
 
@@ -54,6 +54,7 @@ function problem(list: Reviewer[]) {
 
 function Editor() {
     const [saved, setSaved] = useState<ReviewSettings>();
+    const [commonPrompt, setCommonPrompt] = useState(DEFAULT_REVIEW_PROMPT);
     const [list, setList] = useState<Reviewer[]>([]);
     const [selected, select] = useState(0);
     const [busy, setBusy] = useState("");
@@ -66,7 +67,7 @@ function Editor() {
     const modelId = current?.model ?? "";
     const modelKey = JSON.stringify([adapter, modelId]);
     const options = discovered[modelKey] ?? discovered[adapter];
-    const dirty = JSON.stringify(saved?.profiles) !== JSON.stringify(list);
+    const dirty = commonPrompt !== saved?.commonPrompt || JSON.stringify(saved?.profiles) !== JSON.stringify(list);
 
     function send(message: EditorRequest) {
         setBusy(message.type);
@@ -97,7 +98,8 @@ function Editor() {
                 case "settings":
                     setSaved(m.settings);
                     setList(m.settings.profiles);
-                    select(index => Math.min(index, Math.max(0, m.settings.profiles.length - 1)));
+                    setCommonPrompt(m.settings.commonPrompt);
+                    select(index => index < 0 ? -1 : Math.min(index, Math.max(0, m.settings.profiles.length - 1)));
                     setChecked(false);
                     break;
                 case "executable": patch({ command: m.path }, selected); break;
@@ -121,9 +123,13 @@ function Editor() {
     const enabled = list.filter(p => p.enabled).length;
     const add = (agent: Reviewer) => { setList([...list, agent]); choose(list.length); };
     const save = () => {
+        if (!commonPrompt.trim()) {
+            choose(-1);
+            return setError("Enter a common prompt or reset to default.");
+        }
         const issue = problem(list);
         if (issue) return setError(issue);
-        send({ type: "save", revision: saved.revision, profiles: list.map(p => ({
+        send({ type: "save", commonPrompt, revision: saved.revision, profiles: list.map(p => ({
             ...p, name: p.name.trim(), provider: p.provider.trim(), command: p.command.trim(),
             model: p.model?.trim() || undefined, effort: p.effort?.trim() || undefined,
             prompt: p.prompt?.trim() || undefined,
@@ -164,6 +170,12 @@ function Editor() {
         </div>}
         <fieldset className="ra-layout" disabled={!!busy}>
             <aside>
+                <div className="ra-item" data-selected={selected === -1}>
+                    <button className="ra-choose" aria-pressed={selected === -1} onClick={() => choose(-1)}>
+                        <strong><Icon name="comment-discussion" /> Common prompt</strong>
+                        <span className="ra-muted">{commonPrompt === DEFAULT_REVIEW_PROMPT ? "Default" : "Custom"} · All reviewers</span>
+                    </button>
+                </div>
                 <div className="ra-row ra-between"><h2>Reviewers</h2><span className="ra-muted">{enabled} of {list.length} enabled</span></div>
                 <div className="ra-list">
                     {list.map((p, index) => <div key={index} className="ra-item" data-selected={index === selected}>
@@ -178,7 +190,22 @@ function Editor() {
                 <Button variant="secondary" onClick={() => add(empty)}><Icon name="add" /> Add reviewer</Button>
                 <p className="ra-muted">Enabled reviewers run in parallel on each submission.</p>
             </aside>
-            {!current ? <section className="ra-empty">
+            {selected === -1 ? <section className="ra-editor">
+                <div className="ra-row ra-between">
+                    <h2>Common prompt</h2>
+                    <Button size="sm" variant="secondary" disabled={commonPrompt === DEFAULT_REVIEW_PROMPT}
+                        onClick={() => { setCommonPrompt(DEFAULT_REVIEW_PROMPT); setError(""); }}>
+                        <Icon name="discard" /> Reset to default
+                    </Button>
+                </div>
+                <p className="ra-muted">Every reviewer receives these instructions first, followed by its own additional instructions.</p>
+                <label>Review instructions<TextArea fullWidth minRows={14} maxRows={28} value={commonPrompt}
+                    onChange={e => { setCommonPrompt(e.target.value); setError(""); }} /></label>
+                <div className="ra-block">
+                    <h3><Icon name="shield" /> Included automatically</h3>
+                    <p className="ra-muted">Procode adds the ticket, diff, source paths, scratch directory rules and required response format. Save to apply changes to future reviews.</p>
+                </div>
+            </section> : !current ? <section className="ra-empty">
                 <Icon name="organization" size="xl" />
                 <h2>Add your first reviewer</h2>
                 <p>Connect an installed agent that speaks ACP over standard input and output.</p>
@@ -252,7 +279,7 @@ function Editor() {
                     <span className="ra-muted">{options ? "Choices come from the connected adapter. Changing models resets reasoning effort."
                         : "Connect for account-specific choices, or select Custom to enter an ID."}</span>
                     <label>Additional instructions<TextArea fullWidth minRows={4} maxRows={12} value={current.prompt ?? ""}
-                        placeholder="Optional guidance appended to the shared review prompt" onChange={e => patch({ prompt: e.target.value })} /></label>
+                        placeholder="Optional guidance for this reviewer after the common prompt" onChange={e => patch({ prompt: e.target.value })} /></label>
                 </div>
                 <small className="ra-muted">Use your existing agent login or configure an optional API key in the agent. Keep credentials out of shared profiles.</small>
             </section>}

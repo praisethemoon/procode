@@ -173,7 +173,13 @@ reasoning effort and loads that model's choices. Both menus allow a custom
 ID or the agent default. Add optional instructions, switch reviewers on
 or off and save. The server reads changes on submission.
 
-Profiles are shared in `.coboard/review-agents.jsonl` in the active board
+Select **Common prompt** above the reviewer list to edit the instructions
+everyone receives. Each reviewer's **Additional instructions** follow the
+common prompt. **Reset to default** restores the built-in guidance in the
+editor. Click **Save changes** to apply it to future reviews. The ticket,
+diff, scratch rules and response format are always included.
+
+Profiles and custom guidance are shared in `.coboard/review-agents.jsonl` in the active board
 folder. Keep credentials out of the file. On each machine, check imported commands
 before clicking **Save and allow**. Local approval applies to the
 exact saved file. Existing `~/.procode/reviewers.json` profiles remain the
@@ -189,14 +195,30 @@ fallback until the project saves its own list, even if that list is empty.
    reviewer receives the full input, so its model may have a lower limit.
 2. Answer the self-review questions. Fix issues first, then call
    `review_submit` with the request ID, answers in order and `ready: true`.
-   Every enabled reviewer receives the same patch, requirements, project
-   guidance and any profile-specific prompt. The server denies ACP permission
-   requests. Adapters run locally in the selected tree with your account's
-   permissions and can send code to their provider. Only use trusted adapters.
+   Each reviewer receives the patch, requirements, project guidance, original
+   repository path, implementation worktree path and base commit.
 3. Poll `review_get` by ID or stop the run with `review_cancel`.
    Read saved sessions with `review_get` by ticket or in the ticket editor.
    Standalone results stay in server memory for up to an hour.
    No Lap session is required.
+
+Each reviewer starts in a separate empty directory under `/tmp` (the system
+temp directory on Windows). Procode points `TMPDIR`, `TMP` and `TEMP` there.
+Reviewers can read either checkout, copy files if useful and run experiments
+in scratch. Procode removes the session directory after completion, failure
+or cancellation. It creates no Git worktrees.
+
+Only use trusted adapters. They can send code to their provider. Procode
+denies ACP permission requests. Codex uses its own restricted mode when
+available. On macOS, Procode uses `sandbox-exec` when available to block
+other adapters from writing to the source trees and Git metadata. Elsewhere,
+write protection depends on the adapter. A scratch directory alone cannot
+guarantee isolation.
+
+Reviewers can still deliver a static review when execution is unavailable.
+**Reproduced** means the reviewer ran an experiment, **Verified** means
+it inspected the source, and **Suspected** marks an unconfirmed risk.
+Check the evidence yourself before acting on a finding.
 
 ![A ticket with two reviewer tabs and an approved review session](assets/code-review.webp)
 

@@ -34,6 +34,9 @@ function Findings({ reports, summary }: { reports: AgentReport[]; summary: boole
                 <summary>
                     <Icon name="chevron-right" />
                     <Tag size="sm" variant={variant} outline className="cb-code-tag">{label}</Tag>
+                    {item.verification && <Tag size="sm" variant="default" outline>
+                        {({ reproduced: "Reproduced", verified: "Verified", suspected: "Suspected" })[item.verification]}
+                    </Tag>}
                     {item.file ? <code>{item.file}{item.line && ":" + item.line}</code> :
                         <span className="cb-code-meta">Finding {index + 1}</span>}
                     {summary && <span className="cb-code-meta cb-code-end">{item.author}</span>}

@@ -11,18 +11,51 @@ import type { Ticket } from "../model";
 
 const adapter = `
 const send = msg => console.log(JSON.stringify({jsonrpc:"2.0", ...msg}));
+let directory, promptId;
 const configOptions = [{id:"m", category:"model", currentValue:"default"}];
 require("readline").createInterface({input:process.stdin}).on("line", line => {
     const {id,method,params} = JSON.parse(line);
     if (method === "initialize") send({id,result:{protocolVersion:1}});
-    if (method === "session/new") send({id,result:{sessionId:"s",configOptions}});
+    if (method === "session/new") {
+        directory = params.cwd;
+        send({id,result:{sessionId:"s",configOptions}});
+    }
     if (method === "session/set_config_option") {
         configOptions[0].currentValue = params.value;
         send({id,result:{configOptions}});
     }
+    if (id === "permission" && !method) {
+        const result = JSON.parse(line).result;
+        if (result.outcome.outcome !== "cancelled") process.exit(1);
+        const text = JSON.stringify({verdict:"approved", report:"Static only. Execution blocked.",
+            findings:[{severity:"suggestion",verification:"suspected",description:"Check the boundary"}]});
+        send({method:"session/update",params:{sessionId:"s",update:{sessionUpdate:"agent_message_chunk",content:{type:"text",text}}}});
+        send({id:promptId,result:{stopReason:"end_turn"}});
+    }
     if (method === "session/prompt") {
+        if (process.argv[1] === "restricted") {
+            if (!params.prompt[0].text.includes("still return the report")) process.exit(1);
+            promptId = id;
+            return send({method:"session/request_permission",id:"permission",params:{sessionId:"s"}});
+        }
         if (configOptions[0].currentValue !== "test" || !params.prompt[0].text.includes("new behavior")) process.exit(1);
-        const text = JSON.stringify({verdict:process.argv[1], report:"Report", findings:[]});
+        let text = JSON.stringify({verdict:process.argv[1], report:"Report", findings:[]});
+        if (process.argv[1] === "probe" || process.argv[1] === "broken") {
+            const fs = require("node:fs");
+            const prompt = params.prompt[0].text;
+            const context = JSON.parse(prompt.split("\\n").at(-1));
+            const initial = fs.readdirSync(".");
+            fs.writeFileSync("result.txt", "scratch only", {flag:"wx"});
+            let blocked = false;
+            if (process.platform === "darwin" && fs.existsSync("/usr/bin/sandbox-exec")) {
+                try { fs.writeFileSync(context.worktree + "/forbidden", "denied"); }
+                catch (e) { blocked = e.code === "EPERM" || e.code === "EACCES"; }
+            }
+            const data = {directory, cwd:process.cwd(), initial, blocked,
+                temp:[process.env.TMPDIR,process.env.TEMP,process.env.TMP], context, prompt};
+            text = process.argv[1] === "broken" ? directory : JSON.stringify({verdict:"approved",report:JSON.stringify(data),
+                findings:[{severity:"minor",verification:"reproduced",description:"A measured issue"}]});
+        }
         if (params.prompt[0].text.includes("Checking the cache.")) process.exit(1);
         const chunks = process.argv[1].startsWith("[") ? JSON.parse(process.argv[1]) : [[text.slice(0,10)], [text.slice(10)]];
         for (const [part,messageId,sessionUpdate="agent_message_chunk"] of chunks)
@@ -40,8 +73,11 @@ function fixture(...votes: string[]) {
     fs.writeFileSync(path.join(cwd, "feature"), "new behavior");
     git("add", "feature");
     const board = new Board(cwd);
-    const server = createServer(() => votes.map((vote, i) => ({ name: "Agent " + i, provider: "test", enabled: true,
-        command: process.execPath, args: ["-e", adapter, vote], model: "test" })));
+    const server = createServer(() => ({
+        commonPrompt: "Shared instructions",
+        profiles: votes.map((vote, i) => ({ name: "Agent " + i, provider: "test", enabled: true,
+            command: process.execPath, args: ["-e", adapter, vote], model: "test", prompt: "Personal " + i })),
+    }));
     const call = async (name: string, args: object) => {
         const response = await handle({ id: 1, method: "tools/call", params: { name, arguments: args } },
             { cwd, author: "test" }, name.startsWith("review_") ? server : undefined);
@@ -63,6 +99,52 @@ function fixture(...votes: string[]) {
     }
     return { board, call, start, ticket, cwd };
 }
+
+test("a reviewer can deliver a static finding after a denied permission request", async () => {
+    const { board, call, ticket, start } = fixture("restricted");
+    await call("review_get", { id: await start(ticket()) });
+    const report = (board.get("T-1") as Ticket).codeReviews![0].reports[0];
+    assert.equal(report.report, "Static only. Execution blocked.");
+    assert.equal(report.findings[0].verification, "suspected");
+});
+
+test("parallel reviewers get separate empty scratch directories and scoped instructions", async () => {
+    const { board, call, ticket, start, cwd } = fixture("probe", "probe", "broken");
+    const worktree = path.join(cwd, "branch");
+    execFileSync("git", ["worktree", "add", "--detach", worktree], { cwd });
+    fs.writeFileSync(path.join(worktree, "change"), "new behavior");
+    const id = await start({ ...ticket(), worktree, include: ["change"] });
+    await call("review_get", { id });
+    const session = (board.get("T-1") as Ticket).codeReviews![0];
+    const directories = new Set<string>();
+    for (const [i, report] of session.reports.slice(0, 2).entries()) {
+        assert.equal(report.verdict, "approved", report.report);
+        assert.equal(report.findings[0].verification, "reproduced");
+        const data = JSON.parse(report.report);
+        assert.deepEqual(data.initial, []);
+        assert.deepEqual(data.temp, Array(3).fill(data.directory));
+        assert.equal(path.basename(data.cwd), path.basename(data.directory));
+        assert.equal(data.context.repository, fs.realpathSync(cwd));
+        assert.equal(data.context.worktree, fs.realpathSync(worktree));
+        assert.equal(data.context.base, session.base);
+        assert.ok(data.prompt.startsWith("Shared instructions\n\nPersonal " + i));
+        assert.ok(!data.prompt.includes("Personal " + (1 - i)));
+        assert.ok(data.prompt.includes(JSON.stringify(data.directory)));
+        if (process.platform === "darwin" && fs.existsSync("/usr/bin/sandbox-exec")) assert.ok(data.blocked);
+        directories.add(data.directory);
+    }
+    const failure = session.reports[2];
+    assert.equal(failure.verdict, "failed");
+    assert.ok(failure.extraLogs);
+    directories.add(failure.extraLogs);
+    assert.equal(directories.size, 3);
+    for (const dir of directories) {
+        if (process.platform !== "win32") assert.ok(dir.startsWith("/tmp/procode-audit-"));
+        assert.ok(!fs.existsSync(path.dirname(dir)));
+    }
+    assert.ok(!fs.existsSync(path.join(worktree, "forbidden")));
+    assert.equal(session.outcome, "incomplete");
+});
 
 test("review requests accept large tracked diffs, new files and guidelines but reject oversized files", async () => {
     const { cwd, call } = fixture("approved");

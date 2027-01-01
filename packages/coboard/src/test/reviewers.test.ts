@@ -4,6 +4,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { test } from "node:test";
 import { commandFor, connectors } from "../connectors";
+import { DEFAULT_REVIEW_PROMPT } from "../model";
 import { inspectAgent } from "../acp";
 import { ReviewAgents, type Reviewer } from "../reviewers";
 
@@ -33,6 +34,23 @@ test("global profiles are read until this project saves its own list, including 
     assert.throws(() => store.save([], original.revision), /changed on disk/);
     assert.deepEqual(store.save([], saved.revision).profiles, []);
     assert.deepEqual(JSON.parse(fs.readFileSync(legacy, "utf8")), [agent]);
+});
+
+test("the common prompt is shared, versioned and reset independently of reviewer instructions", () => {
+    const { store, user, root } = fixture();
+    const profile = { ...agent, prompt: "Check callers" };
+    const original = store.save([profile], store.read().revision);
+    assert.equal(original.commonPrompt, DEFAULT_REVIEW_PROMPT);
+    const custom = store.save([profile], original.revision, "Check types\nThen test.");
+    assert.equal(custom.commonPrompt, "Check types\nThen test.");
+    assert.equal(custom.profiles[0].prompt, profile.prompt);
+    assert.equal(new ReviewAgents(root, user + "-other").read().trusted, false);
+    assert.throws(() => store.save([], original.revision, DEFAULT_REVIEW_PROMPT), /changed on disk/);
+    assert.throws(() => store.save([], custom.revision, "  "), /common prompt/);
+    const reset = store.save([profile], custom.revision, DEFAULT_REVIEW_PROMPT);
+    assert.equal(reset.revision, original.revision);
+    assert.equal(reset.profiles[0].prompt, profile.prompt);
+    assert.equal(store.save([], reset.revision, "Test new code").commonPrompt, "Test new code");
 });
 
 test("all built-ins round-trip by ID with no executable, authentication fields or package runner", () => {

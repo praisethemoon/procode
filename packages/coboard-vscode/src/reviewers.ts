@@ -4,7 +4,7 @@ import { inspectAgent, ReviewAgents, type Reviewer, type ReviewSettings } from "
 export type EditorRequest =
     | { type: "load" | "browse" }
     | { type: "test"; profile: Reviewer }
-    | { type: "save"; profiles: Reviewer[]; revision: string };
+    | { type: "save"; profiles: Reviewer[]; revision: string; commonPrompt: string };
 
 export type EditorResponse =
     | { type: "settings"; settings: ReviewSettings }
@@ -41,7 +41,7 @@ export function configureReviewers(ctx: vscode.ExtensionContext, root: string, c
             }
             if (message.type === "save") {
                 controller.signal.throwIfAborted();
-                return post({ type: "settings", settings: store.save(message.profiles, message.revision) });
+                return post({ type: "settings", settings: store.save(message.profiles, message.revision, message.commonPrompt) });
             }
             return;
         } catch (error) {
