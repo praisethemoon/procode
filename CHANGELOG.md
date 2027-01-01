@@ -1,26 +1,29 @@
 # Changelog
 
-## Unreleased
-
-- Edit the **Common prompt** for all reviewers or reset it to the built-in guidance. Individual reviewer instructions still apply.
-- Reviewers receive both checkout paths and separate temporary folders for optional experiments. Findings can show **Reproduced**, **Verified** or **Suspected**.
-- Code reviews now accept up to 50 million characters across the diff, included files and project guidance, up from 500,000.
-- Reviewer progress messages no longer break JSON audits. Expand **Extra logs** on a reviewer’s tab to see progress or inspect a failed response.
-- Ask is included and enabled by default. Agents can open question forms in VS Code. Turn it off with **procode: Choose MCP Servers…** or set `"procode.mcp.ask": false`.
-- Saving reviewers and connecting to an adapter no longer open confirmation dialogs. Unapproved commands appear inline.
-
-## 0.4.0 — 2026-12-29
+## 0.4.0 — Unreleased
 
 ### Code review
 
-- Use the new `codereview` MCP server to review a Git diff in a repository or worktree, with or without a board ticket. The author checks acceptance criteria, project conventions and possible simplifications before submitting the same diff to reviewers in parallel. No lap setup is required.
-- Run **procode: Configure Code Reviewers** to choose installed ACP agents, models, reasoning levels and extra instructions. Use Codex, Claude, Gemini, Mistral Vibe, OpenCode or a custom ACP command. Procode saves the team in `.coboard/review-agents.jsonl` and uses each agent’s existing sign-in. It downloads no agents.
+- Use the `codereview` MCP server to review a Git diff in a repository or worktree, with or without a board ticket. The author checks acceptance criteria, project conventions and possible simplifications before submitting the same diff to reviewers in parallel. No lap setup is required.
+- Run **procode: Configure Code Reviewers** to choose installed ACP agents, models and reasoning levels. Choose Codex, Claude, Gemini, Mistral Vibe, OpenCode or a custom ACP command. Procode uses each agent’s existing sign-in and saves the team in `.coboard/review-agents.jsonl`. It downloads no agents.
+- Edit the **Common prompt** for the whole team or reset it to the built-in guidance. Each reviewer can have additional instructions. Save and Connect work in one click. Unapproved commands appear inline.
+- Reviewers receive both checkout paths and separate temporary directories for optional experiments. Findings can be marked **Reproduced**, **Verified** or **Suspected**.
+- The diff, included files and project guidance can total up to 50 million characters. Individual models may have lower limits.
 - Open a ticket to browse numbered sessions and each reviewer’s report. Standalone reviews stay in memory. The MCP response reminds the author to verify findings before acting on them.
+- Procode separates progress messages from the final JSON report. Expand **Extra logs** on a reviewer’s tab to see progress or inspect a failed response.
+
+### Ask
+
+- Agents can open question forms in VS Code with previews for individual choices. Ask is included and enabled by default. Turn it off with **procode: Choose MCP Servers…** or set `"procode.mcp.ask": false`.
 
 ### Board
 
 - Tickets now support categories, structured acceptance criteria and an optional **Review required** switch. Existing tickets still open without these fields.
 - Requested changes update the ticket status. Unanimous approval leaves the ticket in review for you to close. When review is required, agents cannot mark the ticket done without a current approval. You can override that check in VS Code.
+
+### Documentation
+
+- The README now covers quick setup. The full guide and updated screenshots are in [docs.md](https://github.com/praisethemoon/procode/blob/master/docs.md).
 
 ## 0.3.2 — 2026-10-31
 
